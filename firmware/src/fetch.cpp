@@ -71,7 +71,7 @@ static bool fetchMarine(Bundle& b) {
       day.swellMaxFt = d["swell_wave_height_max"][i] | 0.0f;
       day.swellPeriodS = lroundf(d["swell_wave_period_max"][i] | 0.0f);
       day.swellDirDeg = d["swell_wave_direction_dominant"][i] | 0;
-      day.hasWindAm = false;
+      for (int w = 0; w < 3; w++) day.hasWind[w] = false;
     }
   }
   float sstC = arr[0]["current"]["sea_surface_temperature"] | NAN;
@@ -82,12 +82,11 @@ static bool fetchMarine(Bundle& b) {
 static bool fetchWind(Bundle& b) {
   String url = "https://api.open-meteo.com/v1/forecast?latitude=" + coordList(true) +
                "&longitude=" + coordList(false) +
-               "&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+               "&hourly=wind_speed_10m,wind_direction_10m"
                "&daily=sunset&forecast_days=7&wind_speed_unit=mph&timezone=America%2FLos_Angeles";
   JsonDocument filter;
   filter[0]["hourly"]["wind_speed_10m"] = true;
   filter[0]["hourly"]["wind_direction_10m"] = true;
-  filter[0]["hourly"]["wind_gusts_10m"] = true;
   filter[0]["daily"]["sunset"] = true;
   JsonDocument doc;
   if (!getJson(url, doc, filter)) return false;
@@ -97,13 +96,14 @@ static bool fetchWind(Bundle& b) {
     JsonObject h = arr[s]["hourly"];
     SpotForecast& sf = b.spots[s];
     for (int i = 0; i < sf.numDays; i++) {
-      int idx = i * 24 + 7;  // hourly arrays start at local midnight today
-      if (idx >= (int)h["wind_speed_10m"].size()) break;
       DayForecast& day = sf.days[i];
-      day.windAmMph = lroundf(h["wind_speed_10m"][idx] | 0.0f);
-      day.windAmGust = lroundf(h["wind_gusts_10m"][idx] | 0.0f);
-      day.windAmDir = h["wind_direction_10m"][idx] | 0;
-      day.hasWindAm = true;
+      for (int w = 0; w < 3; w++) {
+        int idx = i * 24 + WIND_HOURS[w];  // hourly arrays start at local midnight today
+        if (idx >= (int)h["wind_speed_10m"].size()) continue;
+        day.windMph[w] = lroundf(h["wind_speed_10m"][idx] | 0.0f);
+        day.windDir[w] = h["wind_direction_10m"][idx] | 0;
+        day.hasWind[w] = true;
+      }
     }
   }
   const char* sunset = arr[0]["daily"]["sunset"][0] | "2000-01-01T17:00";  // "YYYY-MM-DDTHH:MM"

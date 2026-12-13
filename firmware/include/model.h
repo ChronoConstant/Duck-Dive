@@ -4,6 +4,7 @@
 #include "settings.h"
 
 static const int MAX_DAYS = 7;
+static const int WIND_HOURS[3] = {7, 12, 16};
 static const int MAX_TIDES = 40;
 
 struct DayForecast {
@@ -13,8 +14,9 @@ struct DayForecast {
   float swellMaxFt;
   int swellPeriodS;
   int swellDirDeg;
-  bool hasWindAm;
-  int windAmMph, windAmGust, windAmDir;   // 7am local
+  // Wind strip: morning, midday, afternoon (hours in WIND_HOURS)
+  bool hasWind[3];
+  int windMph[3], windDir[3];
 };
 
 static const int MAX_HOURS = MAX_DAYS * 24;

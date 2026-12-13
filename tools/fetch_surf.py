@@ -49,6 +49,9 @@ def tides(station, date):
             for p in data.get("predictions", [])]
 
 
+WIND_STRIP_HOURS = (7, 12, 16)
+
+
 def wind_at(hourly, date, hour):
     key = f"{date}T{hour:02d}:00"
     if key not in hourly["time"]:
@@ -70,6 +73,7 @@ def daily(md, hourly, i):
         "swell_dir_deg": md["swell_wave_direction_dominant"][i],
         "wind_am": wind_at(hourly, date, 7),   # dawn patrol
         "wind_pm": wind_at(hourly, date, 14),
+        "wind_strip": [wind_at(hourly, date, h) for h in WIND_STRIP_HOURS],  # morning, midday, afternoon
     }
 
 

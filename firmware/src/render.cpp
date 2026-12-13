@@ -161,7 +161,7 @@ static void drawHeader(const Bundle& b, const struct tm& now, float batteryV) {
 }
 
 static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, const struct tm& now, int sunsetH) {
-  const int gy0 = y0 + 36, gy1 = y0 + rowH - 24, gx0 = LABEL_W, gx1 = LABEL_W + NDAYS * COL_W;
+  const int gy0 = y0 + 36, gy1 = y0 + rowH - 26, gx0 = LABEL_W, gx1 = LABEL_W + NDAYS * COL_W;
   // scale lines + labels
   int step = topFt <= 6 ? 2 : 4;
   for (int ft = step; ft <= topFt; ft += step) {
@@ -228,14 +228,23 @@ static void drawCell(int x, int y0, const DayForecast& d, const SpotSetting& spo
   }
   text(px, y0 + 32, compass(d.swellDirDeg), &FreeSansBold9pt7b);
 
-  if (!d.hasWindAm) return;
-  int wy = y0 + rowH - 5;
-  arrow(x + 6, wy - 5, d.windAmDir);
-  snprintf(buf, sizeof(buf), "%d", d.windAmMph);
-  int mw = text(x + 17, wy, buf, &FreeSansBold9pt7b);
-  const char* q = windQuality(facing, d.windAmDir);
-  uint16_t bg = q[1] == 'f' ? T.off : q[0] == 'c' ? T.cross : T.on;
-  tag(x + 21 + mw, wy, q, bg);
+  // Wind strip: morning / midday / afternoon blocks colored by off / cross / on
+  int sy0 = y0 + rowH - 20, sh = 18;
+  int seg = (COL_W - 14) / 3;
+  for (int w = 0; w < 3; w++) {
+    if (!d.hasWind[w]) continue;
+    int sx = x + w * seg, sw = seg - 3;
+    const char* q = windQuality(facing, d.windDir[w]);
+    uint16_t bg = q[1] == 'f' ? T.off : q[0] == 'c' ? T.cross : T.on;
+    uint16_t fg = (bg == PAPER || bg == GxEPD_YELLOW) ? INK : PAPER;
+    display.fillRoundRect(sx, sy0, sw, sh, 3, bg);
+    if (bg == PAPER) {
+      display.drawRoundRect(sx, sy0, sw, sh, 3, INK);
+      if (q[0] == 'o') display.drawRoundRect(sx + 1, sy0 + 1, sw - 2, sh - 2, 3, INK);  // mono "on": double outline
+    }
+    snprintf(buf, sizeof(buf), "%d", d.windMph[w]);
+    text(sx + sw / 2, sy0 + 14, buf, &FreeSansBold9pt7b, fg, CENTER);
+  }
 }
 
 static void drawTides(const TideTable& tt, int col, const char* date) {
@@ -301,6 +310,10 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const
       if (sp) *sp = 0;
       text(12, y0 + 22, name, &FreeSansBold9pt7b);
       if (sp) text(12, y0 + 42, sp + 1, &FreeSansBold9pt7b);
+      display.setFont(nullptr);
+      display.setTextColor(INK);
+      display.setCursor(12, y0 + rowH - 15);
+      display.print("wind 7a 12p 4p");
       drawGraph(b.spots[r], start, y0, topFt, now, b.sunsetHour);
       for (int i = 0; i < NDAYS; i++) {
         int di = start + i;

@@ -113,7 +113,8 @@ def main(src, out):
         for k, part in enumerate(s["name"].upper().split(" ", 1)):
             d.text((12, y0 + 8 + k * 20), part, font=font("Bold", 17), fill=INK)
 
-        gy0, gy1 = y0 + 36, y0 + ROW_H - 24          # graph band
+        d.text((12, y0 + ROW_H - 17), "wind 7a·12p·4p", font=font("SemiBold", 11), fill=INK)
+        gy0, gy1 = y0 + 36, y0 + ROW_H - 26          # graph band
         gx0, gx1 = LABEL_W, LABEL_W + NDAYS * COL_W
         # scale ticks in the label column
         step = 2 if top_ft <= 6 else 4
@@ -171,19 +172,20 @@ def main(src, out):
             else:
                 d.text((px, y0 + 4), per, font=fm, fill=INK)
             d.text((px, y0 + 19), compass(day["swell_dir_deg"]), font=fm, fill=INK)
-            wa = day["wind_am"]
-            if wa:
-                wy = y0 + ROW_H - 20
-                arrow(d, x + 6, wy + 8, wa["dir_deg"])
-                d.text((x + 17, wy), f"{wa['mph']}", font=fm, fill=INK)
-                q = wind_quality(s["name"], wa["dir_deg"])
-                qx = x + 19 + d.textlength(f"{wa['mph']}", font=fm) + 4
-                fs = font("Bold", 11)
-                tw = d.textlength(q, font=fs) + 8
+            # wind strip: morning / midday / afternoon, colored by off / cross / on
+            strip = day.get("wind_strip") or [day["wind_am"], None, None]
+            sy0, sy1 = y0 + ROW_H - 20, y0 + ROW_H - 2
+            seg = (COL_W - 14) / 3
+            for j, wv in enumerate(strip):
+                sx0 = x + j * seg
+                sx1 = sx0 + seg - 3
+                if not wv:
+                    continue
+                q = wind_quality(s["name"], wv["dir_deg"])
                 bg = {"off": GREEN, "cross": YELLOW, "on": RED}[q]
                 fg = INK if q == "cross" else PAPER
-                d.rounded_rectangle([qx, wy + 1, qx + tw, wy + 16], 3, fill=bg)
-                d.text((qx + 4, wy + 2), q, font=fs, fill=fg)
+                d.rounded_rectangle([sx0, sy0, sx1, sy1], 3, fill=bg)
+                d.text(((sx0 + sx1) / 2, sy0 + 2), str(wv["mph"]), font=font("Bold", 13), fill=fg, anchor="ma")
         d.line([(0, y0 + ROW_H), (W, y0 + ROW_H)], fill=INK, width=1)
     for i in range(NDAYS):
         x = LABEL_W + i * COL_W
