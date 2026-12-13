@@ -67,6 +67,13 @@ coordinates and beach facing.
   we read their spot list through `/api/spots` rather than copying their code or
   data files into this repo.
 
+## Layout and color
+- Layout v3: hourly swell graph across 5 days per spot row (`layout_v3.png`).
+- Two hardware models: reTerminal E1001 (black/white, $69) and E1002
+  (7.3" six-color, $99, ~12 s refresh). One firmware build per model.
+- Color theme: **Tropical** is the default (`color_themes.png`, option B).
+  Themes are data, so more can be added and picked on the website later.
+
 ## Open questions / limits
 - NOAA tides are US-only. Other regions need another tide source.
 - Web flashing needs Chrome or Edge on a computer (not iOS Safari).

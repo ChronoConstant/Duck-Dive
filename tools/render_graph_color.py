@@ -38,7 +38,7 @@ THEMES = {
     "surf_shop": dict(head=("stripes", RED, PAPER), title=INK, badge=PAPER, band=("solid", BLUE, BLUE), band_text=YELLOW,
                       day=("vgrad", BLUE, BLUE), night=(BLUE, YELLOW, 0.3), crest=PAPER, now=RED),
 }
-T = THEMES["classic"]
+T = THEMES["tropical"]  # default theme
 
 def paint(d, box, spec):
     x0, y0, x1, y1 = [int(v) for v in box]
