@@ -11,4 +11,4 @@ routes = [
 # Create with: npx wrangler kv namespace create DUCKDIVE  (then paste the id here)
 [[kv_namespaces]]
 binding = "KV"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "9eb56a9b062e44b6958da04c925e2af3"
