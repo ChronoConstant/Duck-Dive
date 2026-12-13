@@ -31,7 +31,9 @@ static const int W = 800, H = 480;
 static const int NDAYS = 5;
 static const int LABEL_W = 120;
 static const int COL_W = (W - LABEL_W) / NDAYS;  // 136
-static const int HEAD_H = 40, DAYS_H = 28, ROW_H = 108;
+static const int HEAD_H = 40, DAYS_H = 28, TIDE_H = 88;
+static const int ROWS_H = H - HEAD_H - DAYS_H - TIDE_H;  // 324 px shared by the spot rows
+static int rowH = ROWS_H / MAX_SPOTS;                     // rows stretch to fill when fewer spots are picked
 
 // ---------- Themes ----------
 enum FillKind { NONE, SOLID, HGRAD, VGRAD, MIX };
@@ -159,7 +161,7 @@ static void drawHeader(const Bundle& b, const struct tm& now, float batteryV) {
 }
 
 static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, const struct tm& now, int sunsetH) {
-  const int gy0 = y0 + 36, gy1 = y0 + 84, gx0 = LABEL_W, gx1 = LABEL_W + NDAYS * COL_W;
+  const int gy0 = y0 + 36, gy1 = y0 + rowH - 24, gx0 = LABEL_W, gx1 = LABEL_W + NDAYS * COL_W;
   // scale lines + labels
   int step = topFt <= 6 ? 2 : 4;
   for (int ft = step; ft <= topFt; ft += step) {
@@ -227,7 +229,7 @@ static void drawCell(int x, int y0, const DayForecast& d, const SpotSetting& spo
   text(px, y0 + 32, compass(d.swellDirDeg), &FreeSansBold9pt7b);
 
   if (!d.hasWindAm) return;
-  int wy = y0 + 103;
+  int wy = y0 + rowH - 5;
   arrow(x + 6, wy - 5, d.windAmDir);
   snprintf(buf, sizeof(buf), "%d", d.windAmMph);
   int mw = text(x + 17, wy, buf, &FreeSansBold9pt7b);
@@ -237,7 +239,7 @@ static void drawCell(int x, int y0, const DayForecast& d, const SpotSetting& spo
 }
 
 static void drawTides(const TideTable& tt, int col, const char* date) {
-  int ty = HEAD_H + DAYS_H + MAX_SPOTS * ROW_H;
+  int ty = H - TIDE_H;
   int x = LABEL_W + col * COL_W + 8, k = 0;
   for (int e = 0; e < tt.count && k < 4; e++) {
     const TideEvent& ev = tt.events[e];
@@ -265,6 +267,7 @@ void displayInit() {
 }
 
 void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const String& pairCode) {
+  rowH = ROWS_H / max(1, settings.numSpots);
   int nowMin = now.tm_hour * 60 + now.tm_min;
   int start = nowMin >= b.sunsetHour * 60 + b.sunsetMinute ? 1 : 0;  // keep "Today" until sunset
 
@@ -290,7 +293,7 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const
     display.fillRect(0, HEAD_H + DAYS_H - 1, W, 2, INK);
 
     for (int r = 0; r < settings.numSpots; r++) {
-      int y0 = HEAD_H + DAYS_H + r * ROW_H;
+      int y0 = HEAD_H + DAYS_H + r * rowH;
       char name[24];
       strlcpy(name, settings.spots[r].name, sizeof(name));
       for (char* c = name; *c; c++) *c = toupper(*c);
@@ -304,12 +307,12 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const
         if (di >= b.spots[r].numDays) break;
         drawCell(LABEL_W + i * COL_W + 8, y0, b.spots[r].days[di], settings.spots[r]);
       }
-      display.drawFastHLine(0, y0 + ROW_H, W, INK);
+      display.drawFastHLine(0, y0 + rowH, W, INK);
     }
     for (int i = 0; i < NDAYS; i++)
       display.drawFastVLine(LABEL_W + i * COL_W, HEAD_H + DAYS_H, H - HEAD_H - DAYS_H, INK);
 
-    int ty = HEAD_H + DAYS_H + MAX_SPOTS * ROW_H;
+    int ty = H - TIDE_H;
     text(12, ty + 18, "TIDES", &FreeSansBold9pt7b);
     text(12, ty + 36, settings.spots[0].tideName, &FreeSans9pt7b);
     display.setFont(nullptr);

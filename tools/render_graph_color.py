@@ -12,7 +12,8 @@ W, H = 800, 480
 NDAYS = 5
 LABEL_W = 120
 COL_W = (W - LABEL_W) // NDAYS
-HEAD_H, DAYS_H, ROW_H = 40, 28, 108
+HEAD_H, DAYS_H, TIDE_H = 40, 28, 88
+ROW_H = (H - HEAD_H - DAYS_H - TIDE_H) // 3  # recomputed per bundle: rows stretch to fill
 F = "/usr/share/fonts/opentype/inter/Inter-{}.otf"
 # Approximate on-panel look of the six e-ink pigments (muted, paper-like).
 PAPER = (236, 233, 222)
@@ -76,7 +77,9 @@ def arrow(d, cx, cy, deg_from, r=7):
         d.line([tip, (tip[0] + math.sin(b) * 5, tip[1] - math.cos(b) * 5)], fill=INK, width=2)
 
 def main(src, out):
+    global ROW_H
     b = json.load(open(src))
+    ROW_H = (H - HEAD_H - DAYS_H - TIDE_H) // max(1, len(b["spots"]))
     now = datetime.fromisoformat(b["generated"]).replace(tzinfo=None)
     sunset = datetime.fromisoformat(b["sunset_today"])
     start = 1 if now >= sunset else 0
@@ -110,7 +113,7 @@ def main(src, out):
         for k, part in enumerate(s["name"].upper().split(" ", 1)):
             d.text((12, y0 + 8 + k * 20), part, font=font("Bold", 17), fill=INK)
 
-        gy0, gy1 = y0 + 36, y0 + 84          # graph band
+        gy0, gy1 = y0 + 36, y0 + ROW_H - 24          # graph band
         gx0, gx1 = LABEL_W, LABEL_W + NDAYS * COL_W
         # scale ticks in the label column
         step = 2 if top_ft <= 6 else 4
@@ -170,7 +173,7 @@ def main(src, out):
             d.text((px, y0 + 19), compass(day["swell_dir_deg"]), font=fm, fill=INK)
             wa = day["wind_am"]
             if wa:
-                wy = y0 + 88
+                wy = y0 + ROW_H - 20
                 arrow(d, x + 6, wy + 8, wa["dir_deg"])
                 d.text((x + 17, wy), f"{wa['mph']}", font=fm, fill=INK)
                 q = wind_quality(s["name"], wa["dir_deg"])
@@ -187,7 +190,7 @@ def main(src, out):
         d.line([(x, HEAD_H + DAYS_H), (x, H)], fill=INK, width=1)
 
     # Tides
-    ty = HEAD_H + DAYS_H + 3 * ROW_H
+    ty = H - TIDE_H
     d.text((12, ty + 4), "TIDES SF", font=font("Bold", 14), fill=INK)
     d.text((12, ty + 70), "data: openswells.com", font=font("Medium", 9), fill=INK)
     tides = b["spots"][0]["tides"]
