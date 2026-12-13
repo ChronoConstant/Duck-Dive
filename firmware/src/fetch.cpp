@@ -1,15 +1,16 @@
-// Fetches forecast data: Open-Meteo Marine + Forecast (wind, sunset) and NOAA tides.
+// Fetches forecast data: OpenSwells (per-spot surf height), Open-Meteo Marine + Forecast
+// (hourly swell shape, period/direction, wind, water temp, sunset) and NOAA tides.
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include "model.h"
 
-static String coordList(bool wind, bool latitude) {
+static String coordList(bool latitude) {
   String s;
-  for (int i = 0; i < NUM_SPOTS; i++) {
+  for (int i = 0; i < settings.numSpots; i++) {
     if (i) s += ",";
-    const SpotConfig& c = SPOTS[i];
-    s += String(latitude ? (wind ? c.wlat : c.lat) : (wind ? c.wlon : c.lon), 3);
+    const SpotSetting& c = settings.spots[i];
+    s += String(latitude ? c.lat : c.lon, 3);
   }
   return s;
 }
@@ -38,20 +39,27 @@ static bool getJson(const String& url, JsonDocument& doc, JsonDocument& filter) 
 }
 
 static bool fetchMarine(Bundle& b) {
-  String url = "https://marine-api.open-meteo.com/v1/marine?latitude=" + coordList(false, true) +
-               "&longitude=" + coordList(false, false) +
+  String url = "https://marine-api.open-meteo.com/v1/marine?latitude=" + coordList(true) +
+               "&longitude=" + coordList(false) +
                "&current=sea_surface_temperature"
                "&daily=wave_height_max,wave_period_max,swell_wave_height_max,"
                "swell_wave_period_max,swell_wave_direction_dominant"
+               "&hourly=wave_height"
                "&forecast_days=7&length_unit=imperial&timezone=America%2FLos_Angeles";
   JsonDocument filter;
   filter[0]["current"]["sea_surface_temperature"] = true;
   filter[0]["daily"] = true;
+  filter[0]["hourly"]["wave_height"] = true;
   JsonDocument doc;
   if (!getJson(url, doc, filter)) return false;
   JsonArray arr = doc.as<JsonArray>();
-  if (arr.size() != NUM_SPOTS) return false;
-  for (int s = 0; s < NUM_SPOTS; s++) {
+  if ((int)arr.size() != settings.numSpots) return false;
+  for (int s = 0; s < settings.numSpots; s++) {
+    JsonArray hw = arr[s]["hourly"]["wave_height"];
+    b.spots[s].numHours = min((int)hw.size(), MAX_HOURS);
+    for (int k = 0; k < b.spots[s].numHours; k++) {
+      b.spots[s].hourlyWaveFt[k] = hw[k].isNull() ? NAN : hw[k].as<float>();
+    }
     JsonObject d = arr[s]["daily"];
     JsonArray t = d["time"];
     SpotForecast& sf = b.spots[s];
@@ -64,7 +72,8 @@ static bool fetchMarine(Bundle& b) {
       day.swellMaxFt = d["swell_wave_height_max"][i] | 0.0f;
       day.swellPeriodS = lroundf(d["swell_wave_period_max"][i] | 0.0f);
       day.swellDirDeg = d["swell_wave_direction_dominant"][i] | 0;
-      day.hasWindAm = false;
+      for (int w = 0; w < 3; w++) day.hasWind[w] = false;
+      day.hasSurf = false;
     }
   }
   float sstC = arr[0]["current"]["sea_surface_temperature"] | NAN;
@@ -72,31 +81,72 @@ static bool fetchMarine(Bundle& b) {
   return true;
 }
 
+// "3–5ft" -> 3, 5   "<1ft" -> 0, 1   "10–15ft" -> 10, 15
+static bool parseSurf(const char* txt, int& lo, int& hi) {
+  int nums[2], n = 0;
+  for (const char* p = txt; *p && n < 2; p++) {
+    if (isdigit((unsigned char)*p)) {
+      nums[n++] = atoi(p);
+      while (isdigit((unsigned char)p[1])) p++;
+    }
+  }
+  if (n == 0) return false;
+  if (n == 1) { lo = strchr(txt, '<') ? 0 : nums[0]; hi = nums[0]; }
+  else { lo = nums[0]; hi = nums[1]; }
+  if (hi <= lo) hi = lo + 1;
+  return true;
+}
+
+// Per-spot surf heights from OpenSwells. Best effort: on failure the display
+// falls back to the Open-Meteo offshore height for that spot.
+static void fetchOpenSwells(Bundle& b) {
+  for (int s = 0; s < settings.numSpots; s++) {
+    const char* id = settings.spots[s].openswellsId;
+    if (!id[0]) continue;
+    JsonDocument filter;
+    filter["days"][0]["date"] = true;
+    filter["days"][0]["surf"] = true;
+    filter["days"][0]["height_ft"] = true;
+    JsonDocument doc;
+    if (!getJson(String("https://openswells.com/api/spots/") + id, doc, filter)) continue;
+    SpotForecast& sf = b.spots[s];
+    for (JsonObject d : doc["days"].as<JsonArray>()) {
+      const char* date = d["date"] | "";
+      for (int i = 0; i < sf.numDays; i++) {
+        DayForecast& day = sf.days[i];
+        if (strcmp(day.date, date) != 0) continue;
+        day.hasSurf = parseSurf(d["surf"] | "", day.surfLo, day.surfHi);
+        day.surfHiFt = d["height_ft"] | (float)day.surfHi;
+      }
+    }
+  }
+}
+
 static bool fetchWind(Bundle& b) {
-  String url = "https://api.open-meteo.com/v1/forecast?latitude=" + coordList(true, true) +
-               "&longitude=" + coordList(true, false) +
-               "&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m"
+  String url = "https://api.open-meteo.com/v1/forecast?latitude=" + coordList(true) +
+               "&longitude=" + coordList(false) +
+               "&hourly=wind_speed_10m,wind_direction_10m"
                "&daily=sunset&forecast_days=7&wind_speed_unit=mph&timezone=America%2FLos_Angeles";
   JsonDocument filter;
   filter[0]["hourly"]["wind_speed_10m"] = true;
   filter[0]["hourly"]["wind_direction_10m"] = true;
-  filter[0]["hourly"]["wind_gusts_10m"] = true;
   filter[0]["daily"]["sunset"] = true;
   JsonDocument doc;
   if (!getJson(url, doc, filter)) return false;
   JsonArray arr = doc.as<JsonArray>();
-  if (arr.size() != NUM_SPOTS) return false;
-  for (int s = 0; s < NUM_SPOTS; s++) {
+  if ((int)arr.size() != settings.numSpots) return false;
+  for (int s = 0; s < settings.numSpots; s++) {
     JsonObject h = arr[s]["hourly"];
     SpotForecast& sf = b.spots[s];
     for (int i = 0; i < sf.numDays; i++) {
-      int idx = i * 24 + 7;  // hourly arrays start at local midnight today
-      if (idx >= (int)h["wind_speed_10m"].size()) break;
       DayForecast& day = sf.days[i];
-      day.windAmMph = lroundf(h["wind_speed_10m"][idx] | 0.0f);
-      day.windAmGust = lroundf(h["wind_gusts_10m"][idx] | 0.0f);
-      day.windAmDir = h["wind_direction_10m"][idx] | 0;
-      day.hasWindAm = true;
+      for (int w = 0; w < 3; w++) {
+        int idx = i * 24 + WIND_HOURS[w];  // hourly arrays start at local midnight today
+        if (idx >= (int)h["wind_speed_10m"].size()) continue;
+        day.windMph[w] = lroundf(h["wind_speed_10m"][idx] | 0.0f);
+        day.windDir[w] = h["wind_direction_10m"][idx] | 0;
+        day.hasWind[w] = true;
+      }
     }
   }
   const char* sunset = arr[0]["daily"]["sunset"][0] | "2000-01-01T17:00";  // "YYYY-MM-DDTHH:MM"
@@ -132,8 +182,14 @@ static bool fetchTides(TideTable& tt, const char* station, const struct tm& now)
 
 bool fetchBundle(Bundle& b, const struct tm& now) {
   b.ok = fetchMarine(b) && fetchWind(b);
-  for (int i = 0; b.ok && i < NUM_STATIONS; i++) {
-    b.ok = fetchTides(b.tides[i], TIDE_STATIONS[i], now);
+  if (b.ok) fetchOpenSwells(b);
+  for (int i = 0; b.ok && i < settings.numSpots; i++) {
+    int same = -1;
+    for (int j = 0; j < i; j++)
+      if (strcmp(settings.spots[j].tideStation, settings.spots[i].tideStation) == 0) same = j;
+    if (same >= 0) b.tides[i] = b.tides[same];
+    else if (settings.spots[i].tideStation[0]) b.ok = fetchTides(b.tides[i], settings.spots[i].tideStation, now);
+    else b.tides[i].count = 0;
   }
   return b.ok;
 }

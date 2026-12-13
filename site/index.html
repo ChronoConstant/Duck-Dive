@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Duck-Dive · Set up your surf display</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+</head>
+<body>
+<header>
+  <div class="brand">DUCK-DIVE</div>
+  <div class="tag">Your surf forecast, on the wall</div>
+</header>
+
+<main>
+  <section id="step-install" class="card">
+    <h2><span class="num">1</span> Install the software</h2>
+    <p>Plug your display into this computer with its USB-C cable, then press Install.
+       This works in <b>Chrome</b> or <b>Edge</b> on a laptop or desktop.</p>
+    <div class="models">
+      <label><input type="radio" name="model" value="e1002" checked> Color (reTerminal E1002)</label>
+      <label><input type="radio" name="model" value="e1001"> Black &amp; white (reTerminal E1001)</label>
+    </div>
+    <esp-web-install-button id="installer" manifest="firmware/manifest-e1002.json">
+      <button slot="activate" class="primary">Install</button>
+      <span slot="unsupported" class="warn">This browser can't install over USB. Please open this page in Chrome or Edge on a computer.</span>
+      <span slot="not-allowed" class="warn">USB access needs a secure (https) page.</span>
+    </esp-web-install-button>
+    <p class="muted">Already installed? <a href="#" data-goto="step-wifi">Skip this step</a>.</p>
+  </section>
+
+  <section id="step-wifi" class="card">
+    <h2><span class="num">2</span> Connect it to Wi-Fi</h2>
+    <ol>
+      <li>Unplug the display. After a moment it shows a QR code.</li>
+      <li>Scan the QR code with your phone's camera, or join the Wi-Fi network named <b>Duck-Dive-XXXX</b>.</li>
+      <li>A setup page opens on your phone. Pick your home Wi-Fi and type its password.</li>
+    </ol>
+    <p>The display then shows the forecast, with a pairing code like <b>SURF-1234</b> in the bottom-left corner.</p>
+    <button class="primary" data-goto="step-pair">I see a code</button>
+  </section>
+
+  <section id="step-pair" class="card">
+    <h2><span class="num">3</span> Pair your display</h2>
+    <p>Type the code shown in the bottom-left corner of the display.</p>
+    <form id="pair-form" class="row">
+      <span class="prefix">SURF-</span>
+      <input id="pair-code" inputmode="numeric" maxlength="4" placeholder="1234" autocomplete="off">
+      <button class="primary" type="submit">Pair</button>
+    </form>
+    <p id="pair-msg" class="msg"></p>
+  </section>
+
+  <section id="step-spots" class="card">
+    <h2><span class="num">4</span> Pick up to 3 surf spots</h2>
+    <p>Search or tap a spot on the map. Surf heights for each spot come from OpenSwells.</p>
+    <input id="search" placeholder="Search spots, e.g. Ocean Beach" autocomplete="off">
+    <ul id="results"></ul>
+    <div id="map"></div>
+    <div id="chosen"></div>
+    <button id="save" class="primary" disabled>Save to my display</button>
+    <p id="save-msg" class="msg"></p>
+  </section>
+</main>
+
+<footer>
+  Forecast data from <a href="https://openswells.com" target="_blank" rel="noopener">OpenSwells</a>,
+  <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> and
+  <a href="https://tidesandcurrents.noaa.gov" target="_blank" rel="noopener">NOAA</a>.
+  Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

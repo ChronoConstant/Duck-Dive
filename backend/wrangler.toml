@@ -1,0 +1,14 @@
+name = "duck-dive-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# The API lives under /api on the same host as the setup site (Cloudflare Pages).
+# Requires andromedaarchive.net to be a zone in this Cloudflare account.
+routes = [
+  { pattern = "duckdive.andromedaarchive.net/api/*", zone_name = "andromedaarchive.net" }
+]
+
+# Create with: npx wrangler kv namespace create DUCKDIVE  (then paste the id here)
+[[kv_namespaces]]
+binding = "KV"
+id = "9eb56a9b062e44b6958da04c925e2af3"

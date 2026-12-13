@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
-"""Fetch a compact surf bundle for the e-ink display (stdlib only).
+"""Fetch the same data the display uses and print it as a JSON bundle (stdlib only).
+
+Use sparingly: these are free community APIs. For layout work, render
+tools/sample_bundle.json with tools/preview.py instead of fetching.
 
 Sources (free, no API key):
-  - Open-Meteo Marine: wave height/period/direction, swell, sea surface temp
+  - OpenSwells: per-spot daily surf height
+  - Open-Meteo Marine: hourly wave height, swell period/direction, sea surface temp
   - Open-Meteo Forecast: wind speed/direction/gusts
   - NOAA CO-OPS: tide high/low predictions
-Usage: python3 fetch_surf.py > bundle.json
+Usage: python3 tools/fetch_surf.py > bundle.json
 """
 import json
+import re
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -16,14 +21,14 @@ from zoneinfo import ZoneInfo
 TZ = "America/Los_Angeles"
 SPOTS = [
     # name, marine lat/lon, wind lat/lon (on the beach), NOAA tide station
-    {"name": "Ocean Beach", "lat": 37.755, "lon": -122.52, "wlat": 37.755, "wlon": -122.51, "tide": "9414290"},  # San Francisco
-    {"name": "Palo Marin", "lat": 37.93, "lon": -122.74, "wlat": 37.93, "wlon": -122.73, "tide": "9414958"},    # Bolinas Lagoon
-    {"name": "Rodeo Beach", "lat": 37.83, "lon": -122.545, "wlat": 37.83, "wlon": -122.54, "tide": "9414290"},  # San Francisco
+    {"name": "Ocean Beach", "os": "ocean-beach-usa-california-sf-marin", "lat": 37.755, "lon": -122.52, "wlat": 37.755, "wlon": -122.51, "tide": "9414290"},  # San Francisco
+    {"name": "Palo Marin", "os": "rca", "lat": 37.8954, "lon": -122.7005, "wlat": 37.8954, "wlon": -122.7005, "tide": "9414958"},    # Bolinas Lagoon
+    {"name": "Rodeo Beach", "os": "fort-cronkite-rodeo-beach", "lat": 37.83, "lon": -122.545, "wlat": 37.83, "wlon": -122.54, "tide": "9414290"},  # San Francisco
 ]
 
 
 def get_json(url, params):
-    full = url + "?" + urllib.parse.urlencode(params)
+    full = url + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(full, headers={"User-Agent": "surf-eink-display/0.1"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
@@ -49,6 +54,9 @@ def tides(station, date):
             for p in data.get("predictions", [])]
 
 
+WIND_STRIP_HOURS = (7, 12, 16)
+
+
 def wind_at(hourly, date, hour):
     key = f"{date}T{hour:02d}:00"
     if key not in hourly["time"]:
@@ -68,9 +76,24 @@ def daily(md, hourly, i):
         "swell_max_ft": round(md["swell_wave_height_max"][i], 1),
         "swell_period_s": round(md["swell_wave_period_max"][i]),
         "swell_dir_deg": md["swell_wave_direction_dominant"][i],
-        "wind_am": wind_at(hourly, date, 7),   # dawn patrol
-        "wind_pm": wind_at(hourly, date, 14),
+        "wind_strip": [wind_at(hourly, date, h) for h in WIND_STRIP_HOURS],  # morning, midday, afternoon
     }
+
+
+def openswells_days(spot_id):
+    """Per-spot daily surf height from OpenSwells: {date: (lo, hi, hi_ft, surf_text)}."""
+    try:
+        d = get_json(f"https://openswells.com/api/spots/{spot_id}", {})
+    except Exception:
+        return {}
+    out = {}
+    for day in d.get("days", []):
+        nums = [int(n) for n in re.findall(r"\d+", day.get("surf", ""))]
+        if not nums:
+            continue
+        lo, hi = (0, nums[0]) if "<" in day["surf"] else (nums[0], nums[-1])
+        out[day["date"]] = (lo, max(hi, lo + 1), day.get("height_ft", hi), day["surf"])
+    return out
 
 
 def main():
@@ -80,6 +103,7 @@ def main():
                    "swell_wave_period,swell_wave_direction,sea_surface_temperature",
         "daily": "wave_height_max,wave_period_max,wave_direction_dominant,"
                  "swell_wave_height_max,swell_wave_period_max,swell_wave_direction_dominant",
+        "hourly": "wave_height,swell_wave_height",
         "forecast_days": 7, "length_unit": "imperial",
     })
     wind = multi("https://api.open-meteo.com/v1/forecast", "wlat", "wlon", {
@@ -109,6 +133,8 @@ def main():
                      "dir_deg": wc["wind_direction_10m"]},
             "tides": tide_cache[st],
             "days": [daily(md, w["hourly"], i) for i in range(len(md["time"]))],
+            "openswells": openswells_days(spot["os"]),
+            "hourly_wave_ft": [round(h, 1) if h is not None else None for h in m["hourly"]["wave_height"]],
         })
     json.dump(out, __import__("sys").stdout, indent=2)
     print()
