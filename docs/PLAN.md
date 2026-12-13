@@ -53,7 +53,7 @@ without firmware changes:
   shadowing by headlands/islands), and from calibration logs (Surfline's public
   heights and owners' own reports next to our offshore swell).
 
-## Surf heights and spot list: OpenSwells (pending license check)
+## Surf heights and spot list: OpenSwells
 [OpenSwells](https://openswells.com/developers) offers a free, no-key API with
 per-spot surf heights (GFS-Wave based) and a directory of ~5,900 spots with
 coordinates and beach facing.
@@ -61,9 +61,11 @@ coordinates and beach facing.
   rate-limited per IP) and serves them to devices. Devices never call it directly.
 - If OpenSwells is unavailable, the device falls back to Open-Meteo plus our
   `surf_model` factors.
-- Attribution: link to openswells.com on the website and in the README.
-- **Blocked on license:** the repo states none. Eamonn is checking before we copy
-  their spot list or depend on the API.
+- Attribution: their fair-use terms ask apps to link back to openswells.com, so
+  the website and README link to it and the display shows "data: openswells.com".
+- Fair use is fine for API access with caching. The repo states no license, so
+  we read their spot list through `/api/spots` rather than copying their code or
+  data files into this repo.
 
 ## Open questions / limits
 - NOAA tides are US-only. Other regions need another tide source.
