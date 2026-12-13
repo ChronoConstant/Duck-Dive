@@ -43,15 +43,22 @@ static bool fetchMarine(Bundle& b) {
                "&current=sea_surface_temperature"
                "&daily=wave_height_max,wave_period_max,swell_wave_height_max,"
                "swell_wave_period_max,swell_wave_direction_dominant"
+               "&hourly=wave_height"
                "&forecast_days=7&length_unit=imperial&timezone=America%2FLos_Angeles";
   JsonDocument filter;
   filter[0]["current"]["sea_surface_temperature"] = true;
   filter[0]["daily"] = true;
+  filter[0]["hourly"]["wave_height"] = true;
   JsonDocument doc;
   if (!getJson(url, doc, filter)) return false;
   JsonArray arr = doc.as<JsonArray>();
   if (arr.size() != NUM_SPOTS) return false;
   for (int s = 0; s < NUM_SPOTS; s++) {
+    JsonArray hw = arr[s]["hourly"]["wave_height"];
+    b.spots[s].numHours = min((int)hw.size(), MAX_HOURS);
+    for (int k = 0; k < b.spots[s].numHours; k++) {
+      b.spots[s].hourlyWaveFt[k] = hw[k].isNull() ? NAN : hw[k].as<float>();
+    }
     JsonObject d = arr[s]["daily"];
     JsonArray t = d["time"];
     SpotForecast& sf = b.spots[s];

@@ -16,9 +16,13 @@ struct DayForecast {
   int windAmMph, windAmGust, windAmDir;   // 7am local
 };
 
+static const int MAX_HOURS = MAX_DAYS * 24;
+
 struct SpotForecast {
   DayForecast days[MAX_DAYS];
   int numDays;
+  float hourlyWaveFt[MAX_HOURS];  // from local midnight today; NAN when missing
+  int numHours;
 };
 
 struct TideEvent {

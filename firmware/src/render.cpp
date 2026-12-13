@@ -1,65 +1,118 @@
-// Draws the 5-day per-spot forecast grid (800x480, black/white).
-// Layout mirrors tools/render_forecast.py.
+// Draws layout v3: 5-day grid with an hourly swell graph per spot row.
+// Mirrors tools/render_graph_color.py (color) and tools/render_graph.py (mono).
 #include <SPI.h>
 #include <GxEPD2_BW.h>
+#include <GxEPD2_7C.h>
 #include <Fonts/FreeSans9pt7b.h>
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSansBold12pt7b.h>
+#include <Fonts/FreeSansBold18pt7b.h>
 #include <Fonts/FreeSansBold24pt7b.h>
 #include "render.h"
 
 static SPIClass hspi(HSPI);
+
+#if defined(MODEL_E1002)
+// 7.3" six-color panel. Paged drawing: the full 4-bit frame would not fit in internal RAM.
+#define MAX_DISPLAY_BUFFER_SIZE 16000u
+#define PAGE_ROWS(EPD) ((EPD::HEIGHT <= MAX_DISPLAY_BUFFER_SIZE / (EPD::WIDTH / 2)) ? EPD::HEIGHT : MAX_DISPLAY_BUFFER_SIZE / (EPD::WIDTH / 2))
+static GxEPD2_7C<GxEPD2_730c_GDEP073E01, PAGE_ROWS(GxEPD2_730c_GDEP073E01)> display(
+    GxEPD2_730c_GDEP073E01(EPD_CS_PIN, EPD_DC_PIN, EPD_RES_PIN, EPD_BUSY_PIN));
+static const bool COLOR = true;
+#else
 static GxEPD2_BW<GxEPD2_750_GDEY075T7, GxEPD2_750_GDEY075T7::HEIGHT> display(
     GxEPD2_750_GDEY075T7(EPD_CS_PIN, EPD_DC_PIN, EPD_RES_PIN, EPD_BUSY_PIN));
+static const bool COLOR = false;
+#endif
 
+static const uint16_t INK = GxEPD_BLACK, PAPER = GxEPD_WHITE;
 static const int W = 800, H = 480;
 static const int NDAYS = 5;
 static const int LABEL_W = 120;
 static const int COL_W = (W - LABEL_W) / NDAYS;  // 136
-static const int HEAD_H = 40, DAYS_H = 30, ROW_H = 106;
+static const int HEAD_H = 40, DAYS_H = 28, ROW_H = 108;
 
+// ---------- Themes ----------
+enum FillKind { NONE, SOLID, HGRAD, VGRAD, MIX };
+struct Fill { FillKind kind; uint16_t c1, c2; float frac; };
+struct Theme {
+  Fill head; uint16_t title;
+  Fill band; uint16_t bandText;
+  Fill day; Fill night; uint16_t crest, now;
+  uint16_t off, cross, on;          // wind tag backgrounds
+  uint16_t longPeriod, lowTide;
+};
+
+static const Theme TROPICAL = {
+  {HGRAD, GxEPD_GREEN, GxEPD_BLUE, 0}, GxEPD_YELLOW,
+  {MIX, GxEPD_BLUE, PAPER, 0.75f}, INK,
+  {VGRAD, GxEPD_GREEN, GxEPD_BLUE, 0}, {MIX, GxEPD_GREEN, PAPER, 0.45f}, GxEPD_YELLOW, GxEPD_RED,
+  GxEPD_GREEN, GxEPD_YELLOW, GxEPD_RED,
+  GxEPD_YELLOW, GxEPD_RED,
+};
+static const Theme MONO = {
+  {SOLID, INK, INK, 0}, PAPER,
+  {NONE, 0, 0, 0}, INK,
+  {SOLID, INK, INK, 0}, {MIX, INK, PAPER, 0.5f}, INK, INK,
+  INK, PAPER, PAPER,
+  INK, INK,
+};
+static const Theme& T = COLOR ? TROPICAL : MONO;
+
+static const uint8_t BAYER[4][4] = {{0, 8, 2, 10}, {12, 4, 14, 6}, {3, 11, 1, 9}, {15, 7, 13, 5}};
+static inline uint16_t mix(uint16_t c1, uint16_t c2, float frac, int x, int y) {
+  return (BAYER[y & 3][x & 3] + 0.5f) / 16.0f < frac ? c2 : c1;
+}
+
+static void paint(int x0, int y0, int x1, int y1, const Fill& f) {
+  if (f.kind == NONE) return;
+  if (f.kind == SOLID) { display.fillRect(x0, y0, x1 - x0, y1 - y0, f.c1); return; }
+  for (int y = y0; y < y1; y++) {
+    for (int x = x0; x < x1; x++) {
+      float t = f.kind == HGRAD ? float(x - x0) / max(1, x1 - x0 - 1)
+              : f.kind == VGRAD ? float(y - y0) / max(1, y1 - y0 - 1) : f.frac;
+      display.drawPixel(x, y, mix(f.c1, f.c2, t, x, y));
+    }
+  }
+}
+
+// ---------- Text and shapes ----------
 static const char* COMPASS[] = {"N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE",
                                 "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"};
 static const char* compass(int deg) { return COMPASS[((int)lroundf(deg / 22.5f)) % 16]; }
 
 enum Align { LEFT, CENTER, RIGHT };
 
-// Draw text with its baseline at y. Returns the advance width.
-static int text(int x, int y, const char* s, const GFXfont* f, uint16_t color = GxEPD_BLACK, Align a = LEFT) {
-  display.setFont(f);
-  display.setTextColor(color);
-  int16_t x1, y1;
-  uint16_t w, h;
-  display.getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
-  int adv = w + x1;
-  int cx = a == LEFT ? x : a == CENTER ? x - adv / 2 : x - adv;
-  display.setCursor(cx, y);
-  display.print(s);
-  return adv;
-}
-
 static int textWidth(const char* s, const GFXfont* f) {
   display.setFont(f);
-  int16_t x1, y1;
-  uint16_t w, h;
+  int16_t x1, y1; uint16_t w, h;
   display.getTextBounds(s, 0, 0, &x1, &y1, &w, &h);
   return w + x1;
+}
+
+// Baseline at y (GFX fonts). f == nullptr uses the built-in 6x8 font with y as the top.
+static int text(int x, int y, const char* s, const GFXfont* f, uint16_t color = INK, Align a = LEFT) {
+  int adv = textWidth(s, f);
+  display.setFont(f);
+  display.setTextColor(color);
+  display.setTextSize(1);
+  display.setCursor(a == LEFT ? x : a == CENTER ? x - adv / 2 : x - adv, y);
+  display.print(s);
+  return adv;
 }
 
 static void thickLine(float x0, float y0, float x1, float y1, uint16_t c) {
   display.drawLine(x0, y0, x1, y1, c);
   display.drawLine(x0 + 1, y0, x1 + 1, y1, c);
-  display.drawLine(x0, y0 + 1, x1, y1 + 1, c);
 }
 
-// Arrow pointing the way the wind/swell travels (meteorological "from" direction).
-static void arrow(int cx, int cy, int degFrom, int r = 8) {
+static void arrow(int cx, int cy, int degFrom, int r = 7) {
   float a = (degFrom + 180) * DEG_TO_RAD;
   float tx = cx + sinf(a) * r, ty = cy - cosf(a) * r;
-  thickLine(cx - sinf(a) * r, cy + cosf(a) * r, tx, ty, GxEPD_BLACK);
+  thickLine(cx - sinf(a) * r, cy + cosf(a) * r, tx, ty, INK);
   for (int s : {150, -150}) {
     float b = (degFrom + 180 + s) * DEG_TO_RAD;
-    thickLine(tx, ty, tx + sinf(b) * 6, ty - cosf(b) * 6, GxEPD_BLACK);
+    thickLine(tx, ty, tx + sinf(b) * 5, ty - cosf(b) * 5, INK);
   }
 }
 
@@ -68,104 +121,140 @@ static const char* windQuality(int facing, int fromDeg) {
   return diff <= 45 ? "off" : diff <= 110 ? "cross" : "on";
 }
 
-static void dayLabel(const char* date, const struct tm& now, char* out, size_t n) {
-  struct tm t = {};
-  t.tm_year = atoi(date) - 1900;
-  t.tm_mon = atoi(date + 5) - 1;
-  t.tm_mday = atoi(date + 8);
-  t.tm_hour = 12;
-  mktime(&t);
-  if (t.tm_year == now.tm_year && t.tm_yday == now.tm_yday) {
-    strlcpy(out, "Today", n);
-  } else {
-    strftime(out, n, "%a %e", &t);
-  }
+static bool sameDay(const char* date, const struct tm& now) {
+  return atoi(date) == now.tm_year + 1900 && atoi(date + 5) == now.tm_mon + 1 && atoi(date + 8) == now.tm_mday;
 }
 
+static void dayLabel(const char* date, const struct tm& now, char* out, size_t n) {
+  if (sameDay(date, now)) { strlcpy(out, "Today", n); return; }
+  struct tm t = {};
+  t.tm_year = atoi(date) - 1900; t.tm_mon = atoi(date + 5) - 1; t.tm_mday = atoi(date + 8); t.tm_hour = 12;
+  mktime(&t);
+  strftime(out, n, "%a %e", &t);
+}
+
+// ---------- Sections ----------
 static void drawHeader(const Bundle& b, const struct tm& now, float batteryV) {
-  display.fillRect(0, 0, W, HEAD_H, GxEPD_BLACK);
-  text(14, 28, "SURF FORECAST", &FreeSansBold12pt7b, GxEPD_WHITE);
-  char buf[48];
-  char tbuf[24];
+  paint(0, 0, W, HEAD_H, T.head);
+  text(14, 28, "SURF FORECAST", &FreeSansBold12pt7b, T.title);
+  char tbuf[24], buf[64];
   strftime(tbuf, sizeof(tbuf), "%a %l:%M %p", &now);
   snprintf(buf, sizeof(buf), "updated %s", tbuf);
   int x = W - 14 - textWidth(buf, &FreeSans9pt7b);
-  text(x, 26, buf, &FreeSans9pt7b, GxEPD_WHITE);
+  text(x, 26, buf, &FreeSans9pt7b, T.title);
   if (b.waterTempF > -99) {
-    snprintf(buf, sizeof(buf), "Water %dF", b.waterTempF);
+    snprintf(buf, sizeof(buf), "Water %d F", b.waterTempF);
     int wx = x - 28 - textWidth(buf, &FreeSans9pt7b);
-    int adv = text(wx, 26, buf, &FreeSans9pt7b, GxEPD_WHITE);
-    display.drawCircle(wx + adv - 15, 15, 2, GxEPD_WHITE);  // degree sign before the F
+    int adv = text(wx, 26, buf, &FreeSans9pt7b, T.title);
+    display.drawCircle(wx + adv - 15, 14, 2, T.title);  // degree sign in the gap before F
     x = wx;
   }
-  if (batteryV < BATTERY_LOW_V) {  // small empty battery icon
-    int bx = x - 50;
-    display.drawRect(bx, 13, 26, 14, GxEPD_WHITE);
-    display.fillRect(bx + 26, 17, 3, 6, GxEPD_WHITE);
-    display.fillRect(bx + 3, 16, 4, 8, GxEPD_WHITE);
+  if (batteryV < BATTERY_LOW_V) {
+    int bx = x - 46;
+    display.drawRect(bx, 13, 26, 14, T.title);
+    display.fillRect(bx + 26, 17, 3, 6, T.title);
+    display.fillRect(bx + 3, 16, 4, 8, COLOR ? GxEPD_RED : T.title);
   }
+}
+
+static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, const struct tm& now, int sunsetH) {
+  const int gy0 = y0 + 36, gy1 = y0 + 84, gx0 = LABEL_W, gx1 = LABEL_W + NDAYS * COL_W;
+  // scale lines + labels
+  int step = topFt <= 6 ? 2 : 4;
+  for (int ft = step; ft <= topFt; ft += step) {
+    int yy = gy1 - (gy1 - gy0) * ft / topFt;
+    char lbl[8]; snprintf(lbl, sizeof(lbl), "%dft", ft);
+    display.setFont(nullptr);
+    display.setTextColor(INK);
+    display.setCursor(LABEL_W - 6 - 6 * strlen(lbl), yy - 4);
+    display.print(lbl);
+    for (int xx = gx0; xx < gx1; xx += 5) display.drawPixel(xx, yy, INK);
+  }
+  int n = NDAYS * 24;
+  for (int k = 0; k < n; k++) {
+    int idx = start * 24 + k;
+    if (idx >= sf.numHours || isnan(sf.hourlyWaveFt[idx])) continue;
+    int xa = gx0 + (gx1 - gx0) * k / n, xb = gx0 + (gx1 - gx0) * (k + 1) / n;
+    int ytop = gy1 - (int)((gy1 - gy0) * min(sf.hourlyWaveFt[idx], topFt) / topFt);
+    int hod = k % 24;
+    bool night = hod < 6 || hod >= sunsetH;
+    for (int xx = xa; xx < xb; xx++) {
+      for (int yy = ytop; yy < gy1; yy++) {
+        uint16_t c;
+        if (night) c = mix(T.night.c1, T.night.c2, T.night.frac, xx, yy);
+        else if (T.day.kind == VGRAD) c = mix(T.day.c1, T.day.c2, float(yy - ytop) / max(1, gy1 - ytop), xx, yy);
+        else c = T.day.c1;
+        display.drawPixel(xx, yy, c);
+      }
+    }
+    display.drawFastHLine(xa, ytop, xb - xa, T.crest);
+    display.drawFastHLine(xa, ytop + 1, xb - xa, T.crest);
+  }
+  display.drawFastHLine(gx0, gy1, gx1 - gx0, INK);
+  if (start == 0) {
+    int nx = gx0 + COL_W * (now.tm_hour * 60 + now.tm_min) / (24 * 60);
+    display.fillRect(nx, gy0 - 2, 2, gy1 - gy0 + 2, T.now);
+  }
+}
+
+static void tag(int x, int y, const char* label, uint16_t bg) {
+  int tw = textWidth(label, &FreeSans9pt7b) + 8;
+  uint16_t fg = (bg == PAPER || bg == GxEPD_YELLOW) ? INK : PAPER;
+  display.fillRoundRect(x, y - 14, tw, 18, 3, bg);
+  if (bg == PAPER) display.drawRoundRect(x, y - 14, tw, 18, 3, INK);
+  text(x + 4, y, label, &FreeSans9pt7b, fg);
 }
 
 static void drawCell(int x, int y0, const DayForecast& d, int facing) {
-  // Surf height range (placeholder: 0.8-1.0x model wave height until per-spot multipliers exist)
-  int lo = max(1, (int)floorf(d.waveMaxFt * 0.8f));
+  int lo = max(1, (int)floorf(d.waveMaxFt * 0.8f));  // placeholder until the surf model lands
   int hi = max(2, (int)ceilf(d.waveMaxFt));
   char buf[16];
   snprintf(buf, sizeof(buf), "%d-%d", lo, hi);
-  int adv = text(x, y0 + 42, buf, &FreeSansBold24pt7b);
-  text(x + adv + 3, y0 + 42, "ft", &FreeSans9pt7b);
+  int adv = text(x, y0 + 28, buf, &FreeSansBold18pt7b);
+  text(x + adv + 2, y0 + 28, "ft", &FreeSans9pt7b);
 
-  // Swell: period (inverted when long-period) + direction
-  int sy = y0 + 67;
+  int px = x + 74;
   snprintf(buf, sizeof(buf), "%ds", d.swellPeriodS);
-  int pw = textWidth(buf, &FreeSansBold9pt7b);
   if (d.swellPeriodS >= 14) {
-    display.fillRect(x - 3, sy - 15, pw + 6, 20, GxEPD_BLACK);
-    text(x, sy, buf, &FreeSansBold9pt7b, GxEPD_WHITE);
+    int pw = textWidth(buf, &FreeSansBold9pt7b);
+    display.fillRect(px - 2, y0 + 2, pw + 4, 18, T.longPeriod);
+    text(px, y0 + 16, buf, &FreeSansBold9pt7b, T.longPeriod == GxEPD_YELLOW ? INK : PAPER);
   } else {
-    text(x, sy, buf, &FreeSansBold9pt7b);
+    text(px, y0 + 16, buf, &FreeSansBold9pt7b);
   }
-  int ax = x + pw + 14;
-  arrow(ax, sy - 5, d.swellDirDeg);
-  text(ax + 12, sy, compass(d.swellDirDeg), &FreeSansBold9pt7b);
+  text(px, y0 + 32, compass(d.swellDirDeg), &FreeSansBold9pt7b);
 
-  // Dawn wind: arrow, mph, off/cross/on pill
   if (!d.hasWindAm) return;
-  int wy = y0 + 93;
-  arrow(x + 7, wy - 5, d.windAmDir);
+  int wy = y0 + 103;
+  arrow(x + 6, wy - 5, d.windAmDir);
   snprintf(buf, sizeof(buf), "%d", d.windAmMph);
-  int mw = text(x + 20, wy, buf, &FreeSansBold9pt7b);
+  int mw = text(x + 17, wy, buf, &FreeSansBold9pt7b);
   const char* q = windQuality(facing, d.windAmDir);
-  int qx = x + 20 + mw + 6;
-  int tw = textWidth(q, &FreeSans9pt7b) + 10;
-  if (q[1] == 'f') {  // "off"
-    display.fillRoundRect(qx, wy - 15, tw, 20, 4, GxEPD_BLACK);
-    text(qx + 5, wy, q, &FreeSans9pt7b, GxEPD_WHITE);
-  } else {
-    display.drawRoundRect(qx, wy - 15, tw, 20, 4, GxEPD_BLACK);
-    text(qx + 5, wy, q, &FreeSans9pt7b);
-  }
+  uint16_t bg = q[1] == 'f' ? T.off : q[0] == 'c' ? T.cross : T.on;
+  tag(x + 21 + mw, wy, q, bg);
 }
 
-static void drawTides(const TideTable& tt, int i, const char* date) {
+static void drawTides(const TideTable& tt, int col, const char* date) {
   int ty = HEAD_H + DAYS_H + NUM_SPOTS * ROW_H;
-  int x = LABEL_W + i * COL_W + 10;
-  int k = 0;
+  int x = LABEL_W + col * COL_W + 8, k = 0;
   for (int e = 0; e < tt.count && k < 4; e++) {
     const TideEvent& ev = tt.events[e];
     if (strncmp(ev.date, date, 10) != 0) continue;
+    bool low = ev.type == 'L' && ev.ft <= 0.5f;
+    const GFXfont* f = low ? &FreeSansBold9pt7b : &FreeSans9pt7b;
+    uint16_t c = low ? T.lowTide : INK;
     int h12 = ev.hour % 12 == 0 ? 12 : ev.hour % 12;
     char buf[24];
-    snprintf(buf, sizeof(buf), "%c  %d:%02d%c", ev.type, h12, ev.minute, ev.hour < 12 ? 'a' : 'p');
-    const GFXfont* f = (ev.type == 'L' && ev.ft <= 0.5f) ? &FreeSansBold9pt7b : &FreeSans9pt7b;
-    int y = ty + 19 + k * 21;
-    text(x, y, buf, f);
+    snprintf(buf, sizeof(buf), "%c %d:%02d%c", ev.type, h12, ev.minute, ev.hour < 12 ? 'a' : 'p');
+    int y = ty + 16 + k * 16;
+    text(x, y, buf, f, c);
     snprintf(buf, sizeof(buf), "%.1f", ev.ft);
-    text(x + COL_W - 20, y, buf, f, GxEPD_BLACK, RIGHT);
+    text(x + COL_W - 16, y, buf, f, c, RIGHT);
     k++;
   }
 }
 
+// ---------- Public ----------
 void displayInit() {
   hspi.begin(EPD_SCK_PIN, -1, EPD_MOSI_PIN, -1);
   display.epd2.selectSPI(hspi, SPISettings(2000000, MSBFIRST, SPI_MODE0));
@@ -174,54 +263,55 @@ void displayInit() {
 }
 
 void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
-  // Keep today's column until sunset, then start from tomorrow.
   int nowMin = now.tm_hour * 60 + now.tm_min;
-  int start = nowMin >= b.sunsetHour * 60 + b.sunsetMinute ? 1 : 0;
+  int start = nowMin >= b.sunsetHour * 60 + b.sunsetMinute ? 1 : 0;  // keep "Today" until sunset
+
+  float maxFt = 0;
+  for (int s = 0; s < NUM_SPOTS; s++)
+    for (int k = start * 24; k < (start + NDAYS) * 24 && k < b.spots[s].numHours; k++)
+      if (!isnan(b.spots[s].hourlyWaveFt[k])) maxFt = max(maxFt, b.spots[s].hourlyWaveFt[k]);
+  float topFt = max(4.0f, ceilf(maxFt / 2) * 2);
 
   display.setFullWindow();
   display.firstPage();
   do {
-    display.fillScreen(GxEPD_WHITE);
+    display.fillScreen(PAPER);
     drawHeader(b, now, batteryV);
-
-    // Day header
+    paint(0, HEAD_H, W, HEAD_H + DAYS_H, T.band);
     for (int i = 0; i < NDAYS; i++) {
       int di = start + i;
       if (di >= b.spots[0].numDays) break;
       char lbl[16];
       dayLabel(b.spots[0].days[di].date, now, lbl, sizeof(lbl));
-      text(LABEL_W + i * COL_W + COL_W / 2, HEAD_H + 21, lbl, &FreeSansBold9pt7b, GxEPD_BLACK, CENTER);
+      text(LABEL_W + i * COL_W + COL_W / 2, HEAD_H + 20, lbl, &FreeSansBold9pt7b, T.bandText, CENTER);
     }
-    display.fillRect(0, HEAD_H + DAYS_H - 1, W, 2, GxEPD_BLACK);
+    display.fillRect(0, HEAD_H + DAYS_H - 1, W, 2, INK);
 
-    // Spot rows
     for (int r = 0; r < NUM_SPOTS; r++) {
       int y0 = HEAD_H + DAYS_H + r * ROW_H;
       char name[24];
       strlcpy(name, SPOTS[r].name, sizeof(name));
       char* sp = strchr(name, ' ');
-      if (sp) {
-        *sp = 0;
-        text(12, y0 + 45, name, &FreeSansBold9pt7b);
-        text(12, y0 + 66, sp + 1, &FreeSansBold9pt7b);
-      } else {
-        text(12, y0 + 55, name, &FreeSansBold9pt7b);
-      }
+      if (sp) *sp = 0;
+      text(12, y0 + 22, name, &FreeSansBold9pt7b);
+      if (sp) text(12, y0 + 42, sp + 1, &FreeSansBold9pt7b);
+      drawGraph(b.spots[r], start, y0, topFt, now, b.sunsetHour);
       for (int i = 0; i < NDAYS; i++) {
         int di = start + i;
         if (di >= b.spots[r].numDays) break;
-        drawCell(LABEL_W + i * COL_W + 12, y0, b.spots[r].days[di], SPOTS[r].facing);
+        drawCell(LABEL_W + i * COL_W + 8, y0, b.spots[r].days[di], SPOTS[r].facing);
       }
-      display.drawFastHLine(0, y0 + ROW_H, W, GxEPD_BLACK);
+      display.drawFastHLine(0, y0 + ROW_H, W, INK);
     }
-    for (int i = 0; i < NDAYS; i++) {
-      display.drawFastVLine(LABEL_W + i * COL_W, HEAD_H + DAYS_H, H - HEAD_H - DAYS_H, GxEPD_BLACK);
-    }
+    for (int i = 0; i < NDAYS; i++)
+      display.drawFastVLine(LABEL_W + i * COL_W, HEAD_H + DAYS_H, H - HEAD_H - DAYS_H, INK);
 
-    // Tide row
     int ty = HEAD_H + DAYS_H + NUM_SPOTS * ROW_H;
-    text(12, ty + 24, "TIDES", &FreeSansBold9pt7b);
-    text(12, ty + 44, "SF", &FreeSans9pt7b);
+    text(12, ty + 18, "TIDES SF", &FreeSansBold9pt7b);
+    display.setFont(nullptr);
+    display.setTextColor(INK);
+    display.setCursor(8, ty + 64);
+    display.print("data: openswells.com");
     for (int i = 0; i < NDAYS; i++) {
       int di = start + i;
       if (di >= b.spots[0].numDays) break;
@@ -234,9 +324,11 @@ void renderMessage(const char* title, const char* line) {
   display.setFullWindow();
   display.firstPage();
   do {
-    display.fillScreen(GxEPD_WHITE);
-    text(W / 2, 220, title, &FreeSansBold24pt7b, GxEPD_BLACK, CENTER);
-    text(W / 2, 270, line, &FreeSans9pt7b, GxEPD_BLACK, CENTER);
+    display.fillScreen(PAPER);
+    paint(0, 0, W, HEAD_H, T.head);
+    text(14, 28, "DUCK-DIVE", &FreeSansBold12pt7b, T.title);
+    text(W / 2, 220, title, &FreeSansBold24pt7b, INK, CENTER);
+    text(W / 2, 270, line, &FreeSans9pt7b, INK, CENTER);
   } while (display.nextPage());
 }
 

@@ -26,7 +26,7 @@ Per-spot multipliers based on swell direction and period are planned.
 PlatformIO project in `firmware/`.
 
 1. `cp firmware/include/secrets.example.h firmware/include/secrets.h` and set your Wi-Fi.
-2. `cd firmware && pio run -t upload`
+2. `cd firmware && pio run -e e1002 -t upload   (or -e e1001 for black/white)`
 
 Behaviour: wakes every 2 hours between 5am and 9pm (plus once just after sunset),
 fetches, redraws and deep-sleeps. The left button (KEY0) forces a refresh.
