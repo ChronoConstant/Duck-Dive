@@ -25,42 +25,22 @@ not technical. Owners set it up and change it entirely from a companion website.
    per-device settings. The device fetches its settings on each wake (one
    small request); forecasts still come straight from Open-Meteo and NOAA.
 
-## Leave room for: a smarter spot picker
-The goal is to turn offshore swell into a per-spot surf height. The spot
-settings schema carries this from day one, so the picker can get smarter
-without firmware changes:
-
-```json
-{
-  "name": "Ocean Beach",
-  "lat": 37.755, "lon": -122.52,
-  "facing": 270,
-  "tide_station": "9414290",
-  "surf_model": {
-    "version": 1,
-    "default": [0.8, 1.0],
-    "by_direction": [
-      {"from": 180, "to": 240, "min_period": 12, "factor": [0.9, 1.2]}
-    ]
-  }
-}
-```
-
-- The device applies `surf_model` to the forecast swell (height x factor range,
-  first matching rule wins, else `default`).
-- v1 picker: everyone gets the default, plus presets for known spots.
-- Later: the backend derives factors from location (coastline exposure,
-  shadowing by headlands/islands), and from calibration logs (Surfline's public
-  heights and owners' own reports next to our offshore swell).
+## Surf heights: OpenSwells per spot (decided Dec 13)
+Per-spot surf heights come straight from OpenSwells (`/api/spots/:id`, daily
+range for 7 days), so there is no multiplier / surf model of our own. The
+device fetches each spot directly (3 small requests per refresh; they cache
+30 min). Open-Meteo still provides the hourly curve (scaled per day to match
+OpenSwells' height), swell period/direction, wind, water temp and sunset.
+Spots must come from the OpenSwells directory. Palo Marin uses OpenSwells'
+"RCA" spot (no Palo Marin entry).
 
 ## Surf heights and spot list: OpenSwells
 [OpenSwells](https://openswells.com/developers) offers a free, no-key API with
 per-spot surf heights (GFS-Wave based) and a directory of ~5,900 spots with
 coordinates and beach facing.
-- Our backend calls OpenSwells, caches responses (they update every 6 h and are
-  rate-limited per IP) and serves them to devices. Devices never call it directly.
-- If OpenSwells is unavailable, the device falls back to Open-Meteo plus our
-  `surf_model` factors.
+- The backend only proxies the spot directory for the website; devices call
+  OpenSwells directly for forecasts (per-IP limits are per household).
+- If OpenSwells is unavailable, the device falls back to Open-Meteo's offshore height.
 - Attribution: their fair-use terms ask apps to link back to openswells.com, so
   the website and README link to it and the display shows "data: openswells.com".
 - Fair use is fine for API access with caching. The repo states no license, so

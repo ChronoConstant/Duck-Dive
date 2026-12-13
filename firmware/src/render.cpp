@@ -160,6 +160,18 @@ static void drawHeader(const Bundle& b, const struct tm& now, float batteryV) {
   }
 }
 
+// Hourly height for the graph: the Open-Meteo offshore curve gives the shape through
+// the day, scaled so the day's peak matches OpenSwells' surf height for this spot.
+static float graphFt(const SpotForecast& sf, int idx) {
+  if (idx >= sf.numHours) return NAN;
+  float v = sf.hourlyWaveFt[idx];
+  int di = idx / 24;
+  if (isnan(v) || di >= sf.numDays) return v;
+  const DayForecast& d = sf.days[di];
+  if (d.hasSurf && d.waveMaxFt > 0.1f) v *= d.surfHiFt / d.waveMaxFt;
+  return v;
+}
+
 static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, const struct tm& now, int sunsetH) {
   const int gy0 = y0 + 36, gy1 = y0 + rowH - 26, gx0 = LABEL_W, gx1 = LABEL_W + NDAYS * COL_W;
   // scale lines + labels
@@ -176,9 +188,10 @@ static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, co
   int n = NDAYS * 24;
   for (int k = 0; k < n; k++) {
     int idx = start * 24 + k;
-    if (idx >= sf.numHours || isnan(sf.hourlyWaveFt[idx])) continue;
+    float ft = graphFt(sf, idx);
+    if (isnan(ft)) continue;
     int xa = gx0 + (gx1 - gx0) * k / n, xb = gx0 + (gx1 - gx0) * (k + 1) / n;
-    int ytop = gy1 - (int)((gy1 - gy0) * min(sf.hourlyWaveFt[idx], topFt) / topFt);
+    int ytop = gy1 - (int)((gy1 - gy0) * min(ft, topFt) / topFt);
     int hod = k % 24;
     bool night = hod < 6 || hod >= sunsetH;
     for (int xx = xa; xx < xb; xx++) {
@@ -210,10 +223,11 @@ static void tag(int x, int y, const char* label, uint16_t bg) {
 
 static void drawCell(int x, int y0, const DayForecast& d, const SpotSetting& spot) {
   int facing = spot.facing;
-  int lo, hi;
-  surfRange(spot, d.waveMaxFt, d.swellPeriodS, d.swellDirDeg, lo, hi);
   char buf[16];
-  snprintf(buf, sizeof(buf), "%d-%d", lo, hi);
+  if (d.hasSurf && d.surfLo == 0) snprintf(buf, sizeof(buf), "<%d", d.surfHi);
+  else if (d.hasSurf) snprintf(buf, sizeof(buf), "%d-%d", d.surfLo, d.surfHi);
+  else snprintf(buf, sizeof(buf), "%d-%d", max(0, (int)floorf(d.waveMaxFt * 0.8f)),
+                max(1, (int)ceilf(d.waveMaxFt)));  // OpenSwells unavailable: offshore model
   int adv = text(x, y0 + 28, buf, &FreeSansBold18pt7b);
   text(x + adv + 2, y0 + 28, "ft", &FreeSans9pt7b);
 
@@ -283,7 +297,7 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const
   float maxFt = 0;
   for (int s = 0; s < settings.numSpots; s++)
     for (int k = start * 24; k < (start + NDAYS) * 24 && k < b.spots[s].numHours; k++)
-      if (!isnan(b.spots[s].hourlyWaveFt[k])) maxFt = max(maxFt, b.spots[s].hourlyWaveFt[k]);
+      if (!isnan(graphFt(b.spots[s], k))) maxFt = max(maxFt, graphFt(b.spots[s], k));
   float topFt = max(4.0f, ceilf(maxFt / 2) * 2);
 
   display.setFullWindow();

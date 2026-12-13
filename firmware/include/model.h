@@ -9,7 +9,10 @@ static const int MAX_TIDES = 40;
 
 struct DayForecast {
   char date[11];        // YYYY-MM-DD
-  float waveMaxFt;
+  float waveMaxFt;      // Open-Meteo offshore model (used when OpenSwells is unavailable)
+  bool hasSurf;          // OpenSwells per-spot surf height for this day
+  int surfLo, surfHi;    // e.g. 3 and 5 for "3-5ft"; 0 and 1 for "<1ft"
+  float surfHiFt;
   int periodS;
   float swellMaxFt;
   int swellPeriodS;

@@ -1,4 +1,5 @@
-// Fetches forecast data: Open-Meteo Marine + Forecast (wind, sunset) and NOAA tides.
+// Fetches forecast data: OpenSwells (per-spot surf height), Open-Meteo Marine + Forecast
+// (hourly swell shape, period/direction, wind, water temp, sunset) and NOAA tides.
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
@@ -72,11 +73,53 @@ static bool fetchMarine(Bundle& b) {
       day.swellPeriodS = lroundf(d["swell_wave_period_max"][i] | 0.0f);
       day.swellDirDeg = d["swell_wave_direction_dominant"][i] | 0;
       for (int w = 0; w < 3; w++) day.hasWind[w] = false;
+      day.hasSurf = false;
     }
   }
   float sstC = arr[0]["current"]["sea_surface_temperature"] | NAN;
   b.waterTempF = isnan(sstC) ? -99 : lroundf(sstC * 9.0f / 5.0f + 32.0f);
   return true;
+}
+
+// "3–5ft" -> 3, 5   "<1ft" -> 0, 1   "10–15ft" -> 10, 15
+static bool parseSurf(const char* txt, int& lo, int& hi) {
+  int nums[2], n = 0;
+  for (const char* p = txt; *p && n < 2; p++) {
+    if (isdigit((unsigned char)*p)) {
+      nums[n++] = atoi(p);
+      while (isdigit((unsigned char)p[1])) p++;
+    }
+  }
+  if (n == 0) return false;
+  if (n == 1) { lo = strchr(txt, '<') ? 0 : nums[0]; hi = nums[0]; }
+  else { lo = nums[0]; hi = nums[1]; }
+  if (hi <= lo) hi = lo + 1;
+  return true;
+}
+
+// Per-spot surf heights from OpenSwells. Best effort: on failure the display
+// falls back to the Open-Meteo offshore height for that spot.
+static void fetchOpenSwells(Bundle& b) {
+  for (int s = 0; s < settings.numSpots; s++) {
+    const char* id = settings.spots[s].openswellsId;
+    if (!id[0]) continue;
+    JsonDocument filter;
+    filter["days"][0]["date"] = true;
+    filter["days"][0]["surf"] = true;
+    filter["days"][0]["height_ft"] = true;
+    JsonDocument doc;
+    if (!getJson(String("https://openswells.com/api/spots/") + id, doc, filter)) continue;
+    SpotForecast& sf = b.spots[s];
+    for (JsonObject d : doc["days"].as<JsonArray>()) {
+      const char* date = d["date"] | "";
+      for (int i = 0; i < sf.numDays; i++) {
+        DayForecast& day = sf.days[i];
+        if (strcmp(day.date, date) != 0) continue;
+        day.hasSurf = parseSurf(d["surf"] | "", day.surfLo, day.surfHi);
+        day.surfHiFt = d["height_ft"] | (float)day.surfHi;
+      }
+    }
+  }
 }
 
 static bool fetchWind(Bundle& b) {
@@ -139,6 +182,7 @@ static bool fetchTides(TideTable& tt, const char* station, const struct tm& now)
 
 bool fetchBundle(Bundle& b, const struct tm& now) {
   b.ok = fetchMarine(b) && fetchWind(b);
+  if (b.ok) fetchOpenSwells(b);
   for (int i = 0; b.ok && i < settings.numSpots; i++) {
     int same = -1;
     for (int j = 0; j < i; j++)

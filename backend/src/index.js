@@ -7,6 +7,7 @@
 //   POST /api/pair                     {code}               -> {device_id, owner_key}
 //   GET  /api/devices/:id              Bearer <owner_key>   -> {device_id, spots}
 //   PUT  /api/devices/:id/spots        Bearer <owner_key>   {spots:[...]} -> {ok}
+//        each spot: {name, openswells_id, lat, lon, facing, tide_station, tide_name}
 // Lookups (cached)
 //   GET  /api/spots                    OpenSwells spot directory
 //   GET  /api/tide-station?lat=&lon=   nearest NOAA tide prediction station
@@ -139,21 +140,14 @@ export function validateSpots(spots) {
     const lat = Number(s.lat), lon = Number(s.lon), facing = Number(s.facing);
     if (!(lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180)) throw new HttpError(400, "bad coordinates");
     if (!(facing >= 0 && facing < 360)) throw new HttpError(400, "bad facing");
-    const model = s.surf_model || {};
-    const factor = (f, d) => (Array.isArray(f) && f.length === 2 && f.every((x) => x >= 0 && x <= 5) ? f.map(Number) : d);
+    const osId = String(s.openswells_id || "");
+    if (!/^[a-z0-9-]{1,80}$/.test(osId)) throw new HttpError(400, "pick spots from the OpenSwells list");
     return {
       name: String(s.name || "Spot").slice(0, 23),
+      openswells_id: osId,
       lat, lon, facing: Math.round(facing),
       tide_station: /^\d{7}$/.test(String(s.tide_station || "")) ? String(s.tide_station) : "",
       tide_name: String(s.tide_name || "").slice(0, 11),
-      openswells_id: s.openswells_id ? String(s.openswells_id).slice(0, 64) : undefined,
-      surf_model: {
-        default: factor(model.default, [0.8, 1.0]),
-        by_direction: (Array.isArray(model.by_direction) ? model.by_direction : []).slice(0, 4).map((r) => ({
-          from: Number(r.from) % 360, to: Number(r.to) % 360, min_period: Number(r.min_period) || 0,
-          factor: factor(r.factor, [0.8, 1.0]),
-        })),
-      },
     };
   });
 }

@@ -6,13 +6,14 @@
 Settings settings;
 
 // Built-in spots used until the website sends others (the gift's preset).
+// Palo Marin has no OpenSwells entry; RCA (Bolinas side) stands in for it.
 static const char* DEFAULT_SPOTS = R"json([
-  {"name":"Ocean Beach","lat":37.755,"lon":-122.52,"facing":270,"tide_station":"9414290","tide_name":"SF",
-   "surf_model":{"default":[0.8,1.0]}},
-  {"name":"Palo Marin","lat":37.93,"lon":-122.74,"facing":200,"tide_station":"9414958","tide_name":"Bolinas",
-   "surf_model":{"default":[0.8,1.0]}},
-  {"name":"Rodeo Beach","lat":37.83,"lon":-122.545,"facing":250,"tide_station":"9414290","tide_name":"SF",
-   "surf_model":{"default":[0.8,1.0]}}
+  {"name":"Ocean Beach","openswells_id":"ocean-beach-usa-california-sf-marin","lat":37.7535,"lon":-122.5119,
+   "facing":270,"tide_station":"9414290","tide_name":"SF"},
+  {"name":"Palo Marin","openswells_id":"rca","lat":37.8954,"lon":-122.7005,
+   "facing":200,"tide_station":"9414958","tide_name":"Bolinas"},
+  {"name":"Rodeo Beach","openswells_id":"fort-cronkite-rodeo-beach","lat":37.8309,"lon":-122.5397,
+   "facing":250,"tide_station":"9414290","tide_name":"SF"}
 ])json";
 
 bool spotsFromJson(const char* json) {
@@ -26,23 +27,12 @@ bool spotsFromJson(const char* json) {
     SpotSetting& s = settings.spots[n];
     memset(&s, 0, sizeof(s));
     strlcpy(s.name, o["name"] | "Spot", sizeof(s.name));
+    strlcpy(s.openswellsId, o["openswells_id"] | "", sizeof(s.openswellsId));
     s.lat = o["lat"] | 0.0f;
     s.lon = o["lon"] | 0.0f;
     s.facing = o["facing"] | 270;
     strlcpy(s.tideStation, o["tide_station"] | "", sizeof(s.tideStation));
     strlcpy(s.tideName, o["tide_name"] | "", sizeof(s.tideName));
-    JsonObject m = o["surf_model"];
-    s.defLo = m["default"][0] | 0.8f;
-    s.defHi = m["default"][1] | 1.0f;
-    for (JsonObject r : m["by_direction"].as<JsonArray>()) {
-      if (s.numRules >= MAX_RULES) break;
-      SurfRule& sr = s.rules[s.numRules++];
-      sr.fromDeg = r["from"] | 0;
-      sr.toDeg = r["to"] | 360;
-      sr.minPeriodS = r["min_period"] | 0;
-      sr.lo = r["factor"][0] | s.defLo;
-      sr.hi = r["factor"][1] | s.defHi;
-    }
     if (s.lat == 0 && s.lon == 0) return false;
     n++;
   }
@@ -56,15 +46,9 @@ static String spotsToJson() {
   for (int i = 0; i < settings.numSpots; i++) {
     const SpotSetting& s = settings.spots[i];
     JsonObject o = arr.add<JsonObject>();
-    o["name"] = s.name; o["lat"] = s.lat; o["lon"] = s.lon; o["facing"] = s.facing;
+    o["name"] = s.name; o["openswells_id"] = s.openswellsId;
+    o["lat"] = s.lat; o["lon"] = s.lon; o["facing"] = s.facing;
     o["tide_station"] = s.tideStation; o["tide_name"] = s.tideName;
-    JsonObject m = o["surf_model"].to<JsonObject>();
-    m["default"][0] = s.defLo; m["default"][1] = s.defHi;
-    for (int k = 0; k < s.numRules; k++) {
-      JsonObject r = m["by_direction"].add<JsonObject>();
-      r["from"] = s.rules[k].fromDeg; r["to"] = s.rules[k].toDeg; r["min_period"] = s.rules[k].minPeriodS;
-      r["factor"][0] = s.rules[k].lo; r["factor"][1] = s.rules[k].hi;
-    }
   }
   String out;
   serializeJson(doc, out);
@@ -96,21 +80,6 @@ void saveSettings() {
 void clearWifi() {
   settings.ssid[0] = settings.pass[0] = 0;
   saveSettings();
-}
-
-static bool inWindow(int deg, int from, int to) {
-  deg = (deg % 360 + 360) % 360;
-  return from <= to ? (deg >= from && deg <= to) : (deg >= from || deg <= to);
-}
-
-void surfRange(const SpotSetting& s, float waveFt, int periodS, int dirDeg, int& lo, int& hi) {
-  float flo = s.defLo, fhi = s.defHi;
-  for (int k = 0; k < s.numRules; k++) {
-    const SurfRule& r = s.rules[k];
-    if (inWindow(dirDeg, r.fromDeg, r.toDeg) && periodS >= r.minPeriodS) { flo = r.lo; fhi = r.hi; break; }
-  }
-  lo = max(0, (int)floorf(waveFt * flo));
-  hi = max(lo + 1, (int)ceilf(waveFt * fhi));
 }
 
 String deviceId() {

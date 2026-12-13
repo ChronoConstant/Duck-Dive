@@ -8,6 +8,7 @@ Sources (free, no API key):
 Usage: python3 fetch_surf.py > bundle.json
 """
 import json
+import re
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
@@ -16,14 +17,14 @@ from zoneinfo import ZoneInfo
 TZ = "America/Los_Angeles"
 SPOTS = [
     # name, marine lat/lon, wind lat/lon (on the beach), NOAA tide station
-    {"name": "Ocean Beach", "lat": 37.755, "lon": -122.52, "wlat": 37.755, "wlon": -122.51, "tide": "9414290"},  # San Francisco
-    {"name": "Palo Marin", "lat": 37.93, "lon": -122.74, "wlat": 37.93, "wlon": -122.73, "tide": "9414958"},    # Bolinas Lagoon
-    {"name": "Rodeo Beach", "lat": 37.83, "lon": -122.545, "wlat": 37.83, "wlon": -122.54, "tide": "9414290"},  # San Francisco
+    {"name": "Ocean Beach", "os": "ocean-beach-usa-california-sf-marin", "lat": 37.755, "lon": -122.52, "wlat": 37.755, "wlon": -122.51, "tide": "9414290"},  # San Francisco
+    {"name": "Palo Marin", "os": "rca", "lat": 37.8954, "lon": -122.7005, "wlat": 37.8954, "wlon": -122.7005, "tide": "9414958"},    # Bolinas Lagoon
+    {"name": "Rodeo Beach", "os": "fort-cronkite-rodeo-beach", "lat": 37.83, "lon": -122.545, "wlat": 37.83, "wlon": -122.54, "tide": "9414290"},  # San Francisco
 ]
 
 
 def get_json(url, params):
-    full = url + "?" + urllib.parse.urlencode(params)
+    full = url + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(full, headers={"User-Agent": "surf-eink-display/0.1"})
     with urllib.request.urlopen(req, timeout=20) as r:
         return json.load(r)
@@ -77,6 +78,22 @@ def daily(md, hourly, i):
     }
 
 
+def openswells_days(spot_id):
+    """Per-spot daily surf height from OpenSwells: {date: (lo, hi, hi_ft, surf_text)}."""
+    try:
+        d = get_json(f"https://openswells.com/api/spots/{spot_id}", {})
+    except Exception:
+        return {}
+    out = {}
+    for day in d.get("days", []):
+        nums = [int(n) for n in re.findall(r"\d+", day.get("surf", ""))]
+        if not nums:
+            continue
+        lo, hi = (0, nums[0]) if "<" in day["surf"] else (nums[0], nums[-1])
+        out[day["date"]] = (lo, max(hi, lo + 1), day.get("height_ft", hi), day["surf"])
+    return out
+
+
 def main():
     now = datetime.now(ZoneInfo(TZ))
     marine = multi("https://marine-api.open-meteo.com/v1/marine", "lat", "lon", {
@@ -114,6 +131,7 @@ def main():
                      "dir_deg": wc["wind_direction_10m"]},
             "tides": tide_cache[st],
             "days": [daily(md, w["hourly"], i) for i in range(len(md["time"]))],
+            "openswells": openswells_days(spot["os"]),
             "hourly_wave_ft": [round(h, 1) if h is not None else None for h in m["hourly"]["wave_height"]],
         })
     json.dump(out, __import__("sys").stdout, indent=2)

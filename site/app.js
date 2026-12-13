@@ -60,12 +60,14 @@ function initMap() {
   }).addTo(map);
   layer = L.layerGroup().addTo(map);
   map.on("moveend", drawMarkers);
-  map.on("click", (e) => addSpot({ name: "My spot", lat: e.latlng.lat, lon: e.latlng.lng }));
 
   api("/spots").then((data) => {
     state.allSpots = Array.isArray(data) ? data : data.spots || [];
     drawMarkers();
-  }).catch(() => { /* directory is optional: custom spots still work */ });
+  }).catch(() => {
+    $("#save-msg").className = "msg err";
+    $("#save-msg").textContent = "Couldn't load the spot list. Please refresh the page.";
+  });
 
   if (state.device) {
     api(`/devices/${state.device.device_id}`).then((d) => {
@@ -108,7 +110,7 @@ async function addSpot(s) {
     $("#save-msg").textContent = `You can pick up to ${MAX_SPOTS} spots. Remove one first.`;
     return;
   }
-  const spot = { facing: 270, surf_model: { default: [0.8, 1.0] }, ...s };
+  const spot = { facing: 270, ...s };
   state.spots.push(spot);
   renderChosen();
   try {

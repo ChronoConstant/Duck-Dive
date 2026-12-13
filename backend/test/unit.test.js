@@ -9,11 +9,14 @@ test("pair codes accept loose input", () => {
 });
 
 test("spots are validated and defaulted", () => {
-  const [s] = validateSpots([{ name: "Ocean Beach", lat: 37.755, lon: -122.52, facing: 270, tide_station: "9414290" }]);
-  assert.deepEqual(s.surf_model, { default: [0.8, 1.0], by_direction: [] });
+  const [s] = validateSpots([{ name: "Ocean Beach", openswells_id: "ocean-beach-usa-california-sf-marin",
+    lat: 37.755, lon: -122.52, facing: 270, tide_station: "9414290" }]);
+  assert.equal(s.openswells_id, "ocean-beach-usa-california-sf-marin");
+  assert.equal(s.surf_model, undefined);
+  assert.throws(() => validateSpots([{ name: "Pin", lat: 37.7, lon: -122.5, facing: 270 }]));
   assert.throws(() => validateSpots([]));
-  assert.throws(() => validateSpots([{ lat: 99, lon: 0, facing: 0 }]));
-  assert.throws(() => validateSpots(new Array(4).fill({ lat: 1, lon: 1, facing: 1 })));
+  assert.throws(() => validateSpots([{ openswells_id: "x", lat: 99, lon: 0, facing: 0 }]));
+  assert.throws(() => validateSpots(new Array(4).fill({ openswells_id: "x", lat: 1, lon: 1, facing: 1 })));
 });
 
 test("distance", () => {

@@ -103,6 +103,15 @@ def main(src, out):
         d.text((LABEL_W + i * COL_W + COL_W / 2, HEAD_H + 6), lbl, font=font("Bold", 16), fill=T["band_text"], anchor="ma")
     d.line([(0, HEAD_H + DAYS_H), (W, HEAD_H + DAYS_H)], fill=INK, width=2)
 
+    # Scale each day's hourly offshore curve so its peak matches OpenSwells' surf height.
+    for sp in b["spots"]:
+        osd = sp.get("openswells", {})
+        for di, day in enumerate(sp["days"]):
+            if day["date"] in osd and day["wave_max_ft"] > 0.1:
+                f = osd[day["date"]][2] / day["wave_max_ft"]
+                for k in range(di * 24, min(di * 24 + 24, len(sp["hourly_wave_ft"]))):
+                    if sp["hourly_wave_ft"][k] is not None:
+                        sp["hourly_wave_ft"][k] = sp["hourly_wave_ft"][k] * f
     # One y-scale for every row so spots compare at a glance.
     hours = slice(start * 24, (start + NDAYS) * 24)
     allh = [h for s in b["spots"] for h in s["hourly_wave_ft"][hours] if h is not None]
@@ -157,10 +166,15 @@ def main(src, out):
         for i in range(NDAYS):
             day = s["days"][start + i]
             x = LABEL_W + i * COL_W + 8
-            lo, hi = max(1, math.floor(day["wave_max_ft"] * 0.8)), max(2, math.ceil(day["wave_max_ft"]))
+            osd = s.get("openswells", {}).get(day["date"])
+            if osd:
+                lo, hi = osd[0], osd[1]
+            else:  # OpenSwells unavailable: offshore model
+                lo, hi = max(0, math.floor(day["wave_max_ft"] * 0.8)), max(1, math.ceil(day["wave_max_ft"]))
             fb = font("Bold", 24)
-            d.text((x, y0 + 4), f"{lo}-{hi}", font=fb, fill=INK)
-            tx = x + d.textlength(f"{lo}-{hi}", font=fb) + 2
+            label = f"<{hi}" if lo == 0 else f"{lo}-{hi}"
+            d.text((x, y0 + 4), label, font=fb, fill=INK)
+            tx = x + d.textlength(label, font=fb) + 2
             d.text((tx, y0 + 13), "ft", font=font("Medium", 12), fill=INK)
             per = f"{day['swell_period_s']}s"
             fm = font("SemiBold", 13)
