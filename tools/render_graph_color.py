@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Layout v3 (color, reTerminal E1002 six-color panel): 5-day grid with an hourly swell line running through each spot's row.
-Usage: python3 render_graph.py bundle.json out.png
+Usage: python3 render_graph_color.py bundle.json out.png [theme]
 """
 import json
 import math
@@ -21,6 +21,41 @@ RED = (176, 52, 44)
 YELLOW = (224, 196, 52)
 BLUE = (44, 82, 160)
 GREEN = (58, 120, 70)
+
+BAYER = [[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]
+
+def mix(c1, c2, frac, x, y):
+    """Ordered-dither two pigments: frac=0 gives c1, frac=1 gives c2."""
+    return c2 if (BAYER[y % 4][x % 4] + 0.5) / 16 < frac else c1
+
+THEMES = {
+    "classic": dict(head=("solid", BLUE, BLUE), title=PAPER, band=None, band_text=INK,
+                    day=BLUE, night=(BLUE, PAPER, 0.5), crest=INK, now=RED),
+    "sunset": dict(head=("hgrad", RED, YELLOW), title=INK, band=("solid", YELLOW, YELLOW), band_text=INK,
+                   day=("vgrad", BLUE, GREEN), night=(BLUE, RED, 0.35), crest=INK, now=RED),
+    "tropical": dict(head=("hgrad", GREEN, BLUE), title=YELLOW, band=("mix", BLUE, PAPER, 0.75), band_text=INK,
+                     day=("vgrad", GREEN, BLUE), night=(GREEN, PAPER, 0.45), crest=YELLOW, now=RED),
+    "surf_shop": dict(head=("stripes", RED, PAPER), title=INK, badge=PAPER, band=("solid", BLUE, BLUE), band_text=YELLOW,
+                      day=("vgrad", BLUE, BLUE), night=(BLUE, YELLOW, 0.3), crest=PAPER, now=RED),
+}
+T = THEMES["classic"]
+
+def paint(d, box, spec):
+    x0, y0, x1, y1 = [int(v) for v in box]
+    kind = spec[0]
+    if kind == "solid":
+        d.rectangle([x0, y0, x1, y1], fill=spec[1]); return
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if kind == "hgrad":
+                c = mix(spec[1], spec[2], (x - x0) / max(1, x1 - x0), x, y)
+            elif kind == "vgrad":
+                c = mix(spec[1], spec[2], (y - y0) / max(1, y1 - y0), x, y)
+            elif kind == "mix":
+                c = mix(spec[1], spec[2], spec[3], x, y)
+            else:  # stripes
+                c = spec[1] if ((y - y0) // 6) % 2 == 0 else spec[2]
+            d.point((x, y), fill=c)
 
 def font(style, size): return ImageFont.truetype(F.format(style), size)
 
@@ -48,16 +83,21 @@ def main(src, out):
     img = Image.new("RGB", (W, H), PAPER)
     d = ImageDraw.Draw(img)
 
-    d.rectangle([0, 0, W, HEAD_H], fill=BLUE)
-    d.text((14, 8), "SURF FORECAST", font=font("Bold", 21), fill=PAPER)
+    paint(d, (0, 0, W, HEAD_H), T["head"])
+    if T.get("badge"):  # readable plates over busy headers
+        d.rounded_rectangle([6, 5, 206, HEAD_H - 5], 6, fill=T["badge"], outline=INK, width=2)
+        d.rounded_rectangle([430, 5, W - 6, HEAD_H - 5], 6, fill=T["badge"], outline=INK, width=2)
+    d.text((14, 8), "SURF FORECAST", font=font("Bold", 21), fill=T["title"])
     d.text((W - 14, 11), f"Water {b['spots'][0]['water_temp_f']}°F   ·   updated {now.strftime('%a %-I:%M %p')}",
-           font=font("Medium", 16), fill=PAPER, anchor="ra")
+           font=font("Medium", 16), fill=T["title"], anchor="ra")
 
+    if T["band"]:
+        paint(d, (0, HEAD_H, W, HEAD_H + DAYS_H), T["band"])
     days0 = b["spots"][0]["days"]
     for i in range(NDAYS):
         dt = datetime.strptime(days0[start + i]["date"], "%Y-%m-%d").date()
         lbl = "Today" if dt == now.date() else dt.strftime("%a %-d")
-        d.text((LABEL_W + i * COL_W + COL_W / 2, HEAD_H + 6), lbl, font=font("Bold", 16), fill=INK, anchor="ma")
+        d.text((LABEL_W + i * COL_W + COL_W / 2, HEAD_H + 6), lbl, font=font("Bold", 16), fill=T["band_text"], anchor="ma")
     d.line([(0, HEAD_H + DAYS_H), (W, HEAD_H + DAYS_H)], fill=INK, width=2)
 
     # One y-scale for every row so spots compare at a glance.
@@ -93,16 +133,22 @@ def main(src, out):
             night = hod < 6 or hod >= sun_h
             for xx in range(int(xa), int(xb)):
                 for yy in range(int(ytop), gy1):
-                    if not night or (xx + yy) % 2 == 0:
-                        d.point((xx, yy), fill=BLUE)
-            d.line([(xa, ytop), (xb, ytop)], fill=INK if not night else BLUE, width=2)
+                    if night:
+                        n1, n2, nf = T["night"]
+                        c = mix(n1, n2, nf, xx, yy)
+                    elif isinstance(T["day"], tuple):
+                        c = mix(T["day"][1], T["day"][2], (yy - ytop) / max(1, gy1 - ytop), xx, yy)
+                    else:
+                        c = T["day"]
+                    d.point((xx, yy), fill=c)
+            d.line([(xa, ytop), (xb, ytop)], fill=T["crest"], width=2)
         if start == 0:  # "now" marker
             nx = gx0 + COL_W * (now.hour + now.minute / 60) / 24
-            d.line([(nx, gy0 - 2), (nx, gy1)], fill=RED, width=2)
+            d.line([(nx, gy0 - 2), (nx, gy1)], fill=T["now"], width=2)
         d.line([(gx0, gy1), (gx1, gy1)], fill=INK, width=1)
         if start == 0:  # "now" marker
             nx = gx0 + COL_W * (now.hour + now.minute / 60) / 24
-            d.line([(nx, gy0 - 2), (nx, gy1)], fill=RED, width=2)
+            d.line([(nx, gy0 - 2), (nx, gy1)], fill=T["now"], width=2)
 
         for i in range(NDAYS):
             day = s["days"][start + i]
@@ -162,4 +208,6 @@ def main(src, out):
     img.save(out)
 
 if __name__ == "__main__":
+    if len(sys.argv) > 3:
+        T = THEMES[sys.argv[3]]
     main(*sys.argv[1:3])
