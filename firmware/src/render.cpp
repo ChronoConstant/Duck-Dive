@@ -264,7 +264,7 @@ void displayInit() {
   display.setRotation(0);
 }
 
-void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
+void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const String& pairCode) {
   int nowMin = now.tm_hour * 60 + now.tm_min;
   int start = nowMin >= b.sunsetHour * 60 + b.sunsetMinute ? 1 : 0;  // keep "Today" until sunset
 
@@ -314,8 +314,15 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
     text(12, ty + 36, settings.spots[0].tideName, &FreeSans9pt7b);
     display.setFont(nullptr);
     display.setTextColor(INK);
-    display.setCursor(8, ty + 64);
-    display.print("data: openswells.com");
+    if (pairCode.length()) {
+      // Not linked to an owner yet: show the code to enter on the website.
+      display.setCursor(8, ty + 46);
+      display.print("Pair at " SITE_URL);
+      text(8, ty + 72, pairCode.c_str(), &FreeSansBold9pt7b, COLOR ? GxEPD_RED : INK);
+    } else {
+      display.setCursor(8, ty + 64);
+      display.print("data: openswells.com");
+    }
     for (int i = 0; i < NDAYS; i++) {
       int di = start + i;
       if (di >= b.spots[0].numDays) break;

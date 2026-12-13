@@ -30,5 +30,10 @@
 #define SETUP_HOLD_MS      3000           // hold KEY0 this long on wake to re-run setup
 #define WIFI_FAILS_FOR_SETUP 3            // consecutive failed connects before showing setup
 
+// ---- Companion website / backend ----
+// Leave API_BASE empty to run standalone with the built-in spots.
+#define API_BASE   "https://duck-dive-api.REPLACE.workers.dev"
+#define SITE_URL   "duck-dive.pages.dev"   // shown next to the pairing code; update after deploying the site
+
 // ---- Spots ----
 #define MAX_SPOTS 3

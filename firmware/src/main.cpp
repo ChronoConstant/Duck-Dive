@@ -8,6 +8,7 @@
 #include "model.h"
 #include "render.h"
 #include "portal.h"
+#include "cloud.h"
 
 RTC_DATA_ATTR static bool emptyScreenShown = false;
 RTC_DATA_ATTR static int wifiFails = 0;
@@ -117,9 +118,11 @@ void setup() {
   } else {
     wifiFails = 0;
   }
+  String pairCode;
+  if (online) syncWithBackend(pairCode);  // best effort: saved settings still work offline
   bool ok = online && syncTime(now) && fetchBundle(bundle, now);
   if (ok) {
-    renderForecast(bundle, now, batteryV);
+    renderForecast(bundle, now, batteryV, pairCode);
   } else if (!getLocalTime(&now, 100)) {
     sleepFor(RETRY_MINUTES * 60);  // no clock yet: just retry soon
   }
