@@ -1,0 +1,172 @@
+// Duck-Dive setup site. Talks to the backend in backend/src/index.js.
+const API = "https://duck-dive-api.REPLACE.workers.dev/api";  // update after deploying the backend
+const MAX_SPOTS = 3;
+const COMPASS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
+
+const $ = (s) => document.querySelector(s);
+const state = { device: JSON.parse(localStorage.getItem("duckdive.device") || "null"), spots: [], allSpots: [] };
+
+// ---------- steps ----------
+function show(id) {
+  const order = ["step-install", "step-wifi", "step-pair", "step-spots"];
+  const idx = order.indexOf(id);
+  order.forEach((s, i) => {
+    const el = document.getElementById(s);
+    el.classList.toggle("done", i < idx);
+    el.classList.toggle("locked", i > idx);
+  });
+  document.getElementById(id).scrollIntoView({ behavior: "smooth", block: "start" });
+  if (id === "step-spots") initMap();
+}
+document.querySelectorAll("[data-goto]").forEach((el) =>
+  el.addEventListener("click", (e) => { e.preventDefault(); show(el.dataset.goto); }));
+
+document.querySelectorAll("input[name=model]").forEach((r) =>
+  r.addEventListener("change", () => { $("#installer").manifest = `firmware/manifest-${r.value}.json`; }));
+
+// ---------- api ----------
+async function api(path, opts = {}) {
+  const headers = { "Content-Type": "application/json" };
+  if (state.device) headers.Authorization = `Bearer ${state.device.owner_key}`;
+  const r = await fetch(API + path, { ...opts, headers });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `Something went wrong (${r.status})`);
+  return body;
+}
+
+// ---------- pairing ----------
+$("#pair-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#pair-msg");
+  msg.className = "msg"; msg.textContent = "Pairing...";
+  try {
+    const res = await api("/pair", { method: "POST", body: JSON.stringify({ code: $("#pair-code").value }) });
+    state.device = res;
+    localStorage.setItem("duckdive.device", JSON.stringify(res));
+    msg.className = "msg ok"; msg.textContent = "Paired!";
+    show("step-spots");
+  } catch (err) {
+    msg.className = "msg err"; msg.textContent = err.message;
+  }
+});
+
+// ---------- map + spot list ----------
+let map, layer;
+function initMap() {
+  if (map) return;
+  map = L.map("map").setView([37.8, -122.6], 9);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 17, attribution: "© OpenStreetMap",
+  }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  map.on("moveend", drawMarkers);
+  map.on("click", (e) => addSpot({ name: "My spot", lat: e.latlng.lat, lon: e.latlng.lng }));
+
+  api("/spots").then((data) => {
+    state.allSpots = Array.isArray(data) ? data : data.spots || [];
+    drawMarkers();
+  }).catch(() => { /* directory is optional: custom spots still work */ });
+
+  if (state.device) {
+    api(`/devices/${state.device.device_id}`).then((d) => {
+      (d.spots || []).forEach((s) => state.spots.push(s));
+      renderChosen();
+    }).catch(() => {});
+  }
+}
+
+function drawMarkers() {
+  layer.clearLayers();
+  const b = map.getBounds().pad(0.5);
+  state.allSpots.filter((s) => b.contains([s.lat, s.lon])).slice(0, 400).forEach((s) => {
+    L.circleMarker([s.lat, s.lon], { radius: 6, color: "#2a52a0", fillColor: "#f2d23c", fillOpacity: 1, weight: 2 })
+      .bindTooltip(s.name).on("click", (e) => { L.DomEvent.stopPropagation(e); addSpot(fromDirectory(s)); })
+      .addTo(layer);
+  });
+}
+
+function fromDirectory(s) {
+  return { name: s.name, lat: s.lat, lon: s.lon, openswells_id: s.id };
+}
+
+$("#search").addEventListener("input", () => {
+  const q = $("#search").value.trim().toLowerCase();
+  const ul = $("#results");
+  ul.innerHTML = "";
+  if (q.length < 2) return;
+  state.allSpots.filter((s) => `${s.name} ${s.region || ""}`.toLowerCase().includes(q)).slice(0, 12).forEach((s) => {
+    const li = document.createElement("li");
+    li.textContent = s.region ? `${s.name} · ${s.region}` : s.name;
+    li.onclick = () => { map.setView([s.lat, s.lon], 12); addSpot(fromDirectory(s)); ul.innerHTML = ""; $("#search").value = ""; };
+    ul.appendChild(li);
+  });
+});
+
+async function addSpot(s) {
+  if (state.spots.length >= MAX_SPOTS) {
+    $("#save-msg").className = "msg err";
+    $("#save-msg").textContent = `You can pick up to ${MAX_SPOTS} spots. Remove one first.`;
+    return;
+  }
+  const spot = { facing: 270, surf_model: { default: [0.8, 1.0] }, ...s };
+  state.spots.push(spot);
+  renderChosen();
+  try {
+    const { station } = await api(`/tide-station?lat=${spot.lat}&lon=${spot.lon}`);
+    if (station) { spot.tide_station = station.id; spot.tide_name = shortName(station.name); }
+  } catch { /* tides are optional */ }
+  renderChosen();
+}
+
+function shortName(n) {
+  return n.split(/[ ,(]/)[0].replace(/^\w/, (c) => c.toUpperCase()).slice(0, 11);
+}
+
+function renderChosen() {
+  const box = $("#chosen");
+  box.innerHTML = "";
+  state.spots.forEach((s, i) => {
+    const el = document.createElement("div");
+    el.className = "spot";
+    el.innerHTML = `
+      <div class="top"><input type="text" maxlength="23"><button class="remove" title="Remove">Remove</button></div>
+      <div class="facing"><div class="compass"><i></i></div>
+        <input type="range" min="0" max="359" step="1"><span class="fv"></span></div>
+      <div class="muted tide"></div>`;
+    const name = el.querySelector("input[type=text]");
+    name.value = s.name;
+    name.oninput = () => (s.name = name.value);
+    const range = el.querySelector("input[type=range]");
+    const needle = el.querySelector(".compass i");
+    const fv = el.querySelector(".fv");
+    const setFacing = (deg) => {
+      s.facing = +deg;
+      needle.style.transform = `rotate(${deg}deg)`;
+      fv.textContent = `Beach faces ${COMPASS[Math.round(deg / 22.5) % 16]} (${deg}°)`;
+    };
+    range.value = s.facing;
+    range.oninput = () => setFacing(range.value);
+    setFacing(s.facing);
+    el.querySelector(".tide").textContent = s.tide_station
+      ? `Tides from NOAA station ${s.tide_name || s.tide_station}`
+      : "Looking up the nearest tide station...";
+    el.querySelector(".remove").onclick = () => { state.spots.splice(i, 1); renderChosen(); };
+    box.appendChild(el);
+  });
+  $("#save").disabled = state.spots.length === 0 || !state.device;
+}
+
+$("#save").addEventListener("click", async () => {
+  const msg = $("#save-msg");
+  msg.className = "msg"; msg.textContent = "Saving...";
+  try {
+    await api(`/devices/${state.device.device_id}/spots`, { method: "PUT", body: JSON.stringify({ spots: state.spots }) });
+    msg.className = "msg ok";
+    msg.textContent = "Saved! Your display picks this up on its next refresh. Press its left button to update now.";
+  } catch (err) {
+    msg.className = "msg err"; msg.textContent = err.message;
+  }
+});
+
+// Returning visitors who already paired go straight to their spots.
+show(state.device ? "step-spots" : "step-install");

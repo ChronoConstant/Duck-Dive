@@ -41,6 +41,11 @@ A battery icon appears below 3.45 V; below 3.30 V it shows "Charge me" and stops
 Spots default to Ocean Beach, Palo Marin and Rodeo Beach (`src/settings.cpp`) until
 the companion website sends others. Schedule and thresholds live in `include/config.h`.
 
+## Setup website and backend
+- `site/`: the owner-facing setup page (install over USB, pair, pick spots on a map)
+- `backend/`: Cloudflare Worker that stores pairing and per-device spots
+- Deployment steps: [docs/DEPLOY.md](docs/DEPLOY.md)
+
 ## Tools
 - `tools/fetch_surf.py`: pulls the same data on a computer and prints a JSON bundle
 - `tools/render_forecast.py`: renders that bundle to an 800x480 PNG for layout work
