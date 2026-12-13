@@ -80,6 +80,7 @@ def main():
                    "swell_wave_period,swell_wave_direction,sea_surface_temperature",
         "daily": "wave_height_max,wave_period_max,wave_direction_dominant,"
                  "swell_wave_height_max,swell_wave_period_max,swell_wave_direction_dominant",
+        "hourly": "wave_height,swell_wave_height",
         "forecast_days": 7, "length_unit": "imperial",
     })
     wind = multi("https://api.open-meteo.com/v1/forecast", "wlat", "wlon", {
@@ -109,6 +110,7 @@ def main():
                      "dir_deg": wc["wind_direction_10m"]},
             "tides": tide_cache[st],
             "days": [daily(md, w["hourly"], i) for i in range(len(md["time"]))],
+            "hourly_wave_ft": [round(h, 1) if h is not None else None for h in m["hourly"]["wave_height"]],
         })
     json.dump(out, __import__("sys").stdout, indent=2)
     print()
