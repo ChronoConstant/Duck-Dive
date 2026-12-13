@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Fetch a compact surf bundle for the e-ink display (stdlib only).
+"""Fetch the same data the display uses and print it as a JSON bundle (stdlib only).
+
+Use sparingly: these are free community APIs. For layout work, render
+tools/sample_bundle.json with tools/preview.py instead of fetching.
 
 Sources (free, no API key):
-  - Open-Meteo Marine: wave height/period/direction, swell, sea surface temp
+  - OpenSwells: per-spot daily surf height
+  - Open-Meteo Marine: hourly wave height, swell period/direction, sea surface temp
   - Open-Meteo Forecast: wind speed/direction/gusts
   - NOAA CO-OPS: tide high/low predictions
-Usage: python3 fetch_surf.py > bundle.json
+Usage: python3 tools/fetch_surf.py > bundle.json
 """
 import json
 import re
@@ -72,8 +76,6 @@ def daily(md, hourly, i):
         "swell_max_ft": round(md["swell_wave_height_max"][i], 1),
         "swell_period_s": round(md["swell_wave_period_max"][i]),
         "swell_dir_deg": md["swell_wave_direction_dominant"][i],
-        "wind_am": wind_at(hourly, date, 7),   # dawn patrol
-        "wind_pm": wind_at(hourly, date, 14),
         "wind_strip": [wind_at(hourly, date, h) for h in WIND_STRIP_HOURS],  # morning, midday, afternoon
     }
 

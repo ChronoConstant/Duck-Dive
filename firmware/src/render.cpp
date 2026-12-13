@@ -1,5 +1,5 @@
-// Draws layout v3: 5-day grid with an hourly swell graph per spot row.
-// Mirrors tools/render_graph_color.py (color) and tools/render_graph.py (mono).
+// Draws the forecast: 5-day grid, one row per spot with an hourly swell graph,
+// a 3-block wind strip per day and a tide row. Preview: tools/preview.py.
 #include <SPI.h>
 #include <GxEPD2_BW.h>
 #include <GxEPD2_7C.h>
@@ -104,21 +104,6 @@ static int text(int x, int y, const char* s, const GFXfont* f, uint16_t color = 
   return adv;
 }
 
-static void thickLine(float x0, float y0, float x1, float y1, uint16_t c) {
-  display.drawLine(x0, y0, x1, y1, c);
-  display.drawLine(x0 + 1, y0, x1 + 1, y1, c);
-}
-
-static void arrow(int cx, int cy, int degFrom, int r = 7) {
-  float a = (degFrom + 180) * DEG_TO_RAD;
-  float tx = cx + sinf(a) * r, ty = cy - cosf(a) * r;
-  thickLine(cx - sinf(a) * r, cy + cosf(a) * r, tx, ty, INK);
-  for (int s : {150, -150}) {
-    float b = (degFrom + 180 + s) * DEG_TO_RAD;
-    thickLine(tx, ty, tx + sinf(b) * 5, ty - cosf(b) * 5, INK);
-  }
-}
-
 static const char* windQuality(int facing, int fromDeg) {
   int diff = abs(((fromDeg - (facing + 180)) % 360 + 540) % 360 - 180);
   return diff <= 45 ? "off" : diff <= 110 ? "cross" : "on";
@@ -178,7 +163,7 @@ static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, co
   int step = topFt <= 6 ? 2 : 4;
   for (int ft = step; ft <= topFt; ft += step) {
     int yy = gy1 - (gy1 - gy0) * ft / topFt;
-    char lbl[8]; snprintf(lbl, sizeof(lbl), "%dft", ft);
+    char lbl[16]; snprintf(lbl, sizeof(lbl), "%dft", ft);
     display.setFont(nullptr);
     display.setTextColor(INK);
     display.setCursor(LABEL_W - 6 - 6 * strlen(lbl), yy - 4);
@@ -213,17 +198,9 @@ static void drawGraph(const SpotForecast& sf, int start, int y0, float topFt, co
   }
 }
 
-static void tag(int x, int y, const char* label, uint16_t bg) {
-  int tw = textWidth(label, &FreeSans9pt7b) + 8;
-  uint16_t fg = (bg == PAPER || bg == GxEPD_YELLOW) ? INK : PAPER;
-  display.fillRoundRect(x, y - 14, tw, 18, 3, bg);
-  if (bg == PAPER) display.drawRoundRect(x, y - 14, tw, 18, 3, INK);
-  text(x + 4, y, label, &FreeSans9pt7b, fg);
-}
-
 static void drawCell(int x, int y0, const DayForecast& d, const SpotSetting& spot) {
   int facing = spot.facing;
-  char buf[16];
+  char buf[32];
   if (d.hasSurf && d.surfLo == 0) snprintf(buf, sizeof(buf), "<%d", d.surfHi);
   else if (d.hasSurf) snprintf(buf, sizeof(buf), "%d-%d", d.surfLo, d.surfHi);
   else snprintf(buf, sizeof(buf), "%d-%d", max(0, (int)floorf(d.waveMaxFt * 0.8f)),
@@ -350,8 +327,11 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV, const
       display.print("Pair at " SITE_URL);
       text(8, ty + 72, pairCode.c_str(), &FreeSansBold9pt7b, COLOR ? GxEPD_RED : INK);
     } else {
-      display.setCursor(8, ty + 64);
-      display.print("data: openswells.com");
+      // Data credits (OpenSwells asks for a link back; Open-Meteo data is CC-BY 4.0)
+      display.setCursor(8, ty + 56);
+      display.print("openswells.com");
+      display.setCursor(8, ty + 67);
+      display.print("Open-Meteo, NOAA");
     }
     for (int i = 0; i < NDAYS; i++) {
       int di = start + i;

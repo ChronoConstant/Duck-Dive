@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Layout v3 (color, reTerminal E1002 six-color panel): 5-day grid with an hourly swell line running through each spot's row.
-Usage: python3 render_graph_color.py bundle.json out.png [theme]
+"""Preview the display layout as a PNG (mirrors firmware/src/render.cpp): 5-day grid with an hourly swell line running through each spot's row.
+Usage: python3 tools/preview.py tools/sample_bundle.json out.png [tropical|mono|sunset|surf_shop|classic]
 """
 import json
 import math
@@ -36,6 +36,8 @@ THEMES = {
                    day=("vgrad", BLUE, GREEN), night=(BLUE, RED, 0.35), crest=INK, now=RED),
     "tropical": dict(head=("hgrad", GREEN, BLUE), title=YELLOW, band=("mix", BLUE, PAPER, 0.75), band_text=INK,
                      day=("vgrad", GREEN, BLUE), night=(GREEN, PAPER, 0.45), crest=YELLOW, now=RED),
+    "mono": dict(head=("solid", INK, INK), title=PAPER, band=None, band_text=INK,
+                 day=INK, night=(INK, PAPER, 0.5), crest=INK, now=INK),
     "surf_shop": dict(head=("stripes", RED, PAPER), title=INK, badge=PAPER, band=("solid", BLUE, BLUE), band_text=YELLOW,
                       day=("vgrad", BLUE, BLUE), night=(BLUE, YELLOW, 0.3), crest=PAPER, now=RED),
 }
@@ -187,7 +189,7 @@ def main(src, out):
                 d.text((px, y0 + 4), per, font=fm, fill=INK)
             d.text((px, y0 + 19), compass(day["swell_dir_deg"]), font=fm, fill=INK)
             # wind strip: morning / midday / afternoon, colored by off / cross / on
-            strip = day.get("wind_strip") or [day["wind_am"], None, None]
+            strip = day.get("wind_strip") or [None, None, None]
             sy0, sy1 = y0 + ROW_H - 20, y0 + ROW_H - 2
             seg = (COL_W - 14) / 3
             for j, wv in enumerate(strip):
@@ -208,7 +210,8 @@ def main(src, out):
     # Tides
     ty = H - TIDE_H
     d.text((12, ty + 4), "TIDES SF", font=font("Bold", 14), fill=INK)
-    d.text((12, ty + 70), "data: openswells.com", font=font("Medium", 9), fill=INK)
+    d.text((12, ty + 56), "openswells.com", font=font("Medium", 9), fill=INK)
+    d.text((12, ty + 68), "Open-Meteo, NOAA", font=font("Medium", 9), fill=INK)
     tides = b["spots"][0]["tides"]
     ft = font("Medium", 12)
     for i in range(NDAYS):

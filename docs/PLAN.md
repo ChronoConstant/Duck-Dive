@@ -1,59 +1,33 @@
-# Duck-Dive plan
+# Duck-Dive status and plan
 
-Duck-Dive is a battery-powered e-ink surf forecast display for people who are
-not technical. Owners set it up and change it entirely from a companion website.
+Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from the website.
 
 ## Done
-1. **Data sources**: Open-Meteo Marine (waves, swell, water temp), Open-Meteo
-   Forecast (wind, sunset), NOAA CO-OPS (tides). Free, no API keys.
-2. **Hardware**: Seeed reTerminal E1001 (ESP32-S3, 7.5" 800x480 b/w, 2000 mAh,
-   3 buttons, case included).
-3. **Layout**: 5-day grid, one row per spot (see `layout.png`). Today's column
-   stays until sunset.
-4. **Firmware v0**: fetch, draw, deep sleep. Wi-Fi and spots are hard-coded for now.
+- **Hardware:** reTerminal E1002 (color) ordered. E1001 (b/w) also supported.
+- **Layout:** 5-day grid per spot with hourly swell graph, 3-block wind strip,
+  tide row, Tropical color theme (`layout.png`, other themes in `design/`).
+- **Data:** OpenSwells surf heights per spot; Open-Meteo for swell shape, wind,
+  water temp, sunset; NOAA tides. See README for the table.
+- **Firmware:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
+  settings pulled from the backend, battery warnings. Compiles for both models.
+- **Backend:** Cloudflare Worker live at `duckdive.andromedaarchive.net/api/*`.
+- **Website:** live at `duckdive.andromedaarchive.net` (install, pair, pick spots).
 
-## Next: onboarding through a companion website
-1. **Install from the browser.** A GitHub Pages site with an Install button
-   (ESP Web Tools). It flashes the firmware over USB and sets Wi-Fi via Improv
-   Serial in the same flow. Chrome / Edge on desktop.
-2. **Pair.** On first boot with no settings, the display shows a pairing code
-   (e.g. `SURF-4821`) and a QR code to the site. The owner enters it on the site.
-3. **Pick spots on a map.** Up to 3 spots. For each spot the site fills in
-   the nearest NOAA tide station and the beach facing, with editable defaults.
-   Changes reach the device on its next wake.
-4. **Backend.** A small Cloudflare Worker + KV stores pairing codes and
-   per-device settings. The device fetches its settings on each wake (one
-   small request); forecasts still come straight from Open-Meteo and NOAA.
+## Next
+1. **Test on the real device** when it arrives: spacing, colors, refresh time,
+   battery reading, a few days of real refreshes, setup flow end to end.
+2. **Box card:** a one-page setup guide for the gift.
+3. **Design review:** Eamonn's sister is looking over the layout.
 
-## Surf heights: OpenSwells per spot (decided Dec 13)
-Per-spot surf heights come straight from OpenSwells (`/api/spots/:id`, daily
-range for 7 days), so there is no multiplier / surf model of our own. The
-device fetches each spot directly (3 small requests per refresh; they cache
-30 min). Open-Meteo still provides the hourly curve (scaled per day to match
-OpenSwells' height), swell period/direction, wind, water temp and sunset.
-Spots must come from the OpenSwells directory. Palo Marin uses OpenSwells'
-"RCA" spot (no Palo Marin entry).
+## Parked ideas
+- Use spare space for a "best session" callout, live buoy reading, tide curve, or
+  sunrise/sunset and wetsuit suggestion.
+- More color themes selectable on the website.
+- Non-US tides (NOAA is US-only).
 
-## Surf heights and spot list: OpenSwells
-[OpenSwells](https://openswells.com/developers) offers a free, no-key API with
-per-spot surf heights (GFS-Wave based) and a directory of ~5,900 spots with
-coordinates and beach facing.
-- The backend only proxies the spot directory for the website; devices call
-  OpenSwells directly for forecasts (per-IP limits are per household).
-- If OpenSwells is unavailable, the device falls back to Open-Meteo's offshore height.
-- Attribution: their fair-use terms ask apps to link back to openswells.com, so
-  the website and README link to it and the display shows "data: openswells.com".
-- Fair use is fine for API access with caching. The repo states no license, so
-  we read their spot list through `/api/spots` rather than copying their code or
-  data files into this repo.
-
-## Layout and color
-- Layout v3: hourly swell graph across 5 days per spot row (`layout_v3.png`).
-- Two hardware models: reTerminal E1001 (black/white, $69) and E1002
-  (7.3" six-color, $99, ~12 s refresh). One firmware build per model.
-- Color theme: **Tropical** is the default (`color_themes.png`, option B).
-  Themes are data, so more can be added and picked on the website later.
-
-## Open questions / limits
-- NOAA tides are US-only. Other regions need another tide source.
-- Web flashing needs Chrome or Edge on a computer (not iOS Safari).
+## Decisions worth remembering
+- Surf heights come from OpenSwells, not our own model (no multipliers).
+- Spots must come from the OpenSwells directory; Palo Marin uses "RCA".
+- Site and API share one host; the address is built into the firmware, so changing
+  it means re-flashing displays.
+- Wi-Fi setup is on the device (hotspot + QR), not through the browser installer.
