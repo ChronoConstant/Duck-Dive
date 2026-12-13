@@ -8,6 +8,7 @@
 #include <Fonts/FreeSansBold12pt7b.h>
 #include <Fonts/FreeSansBold18pt7b.h>
 #include <Fonts/FreeSansBold24pt7b.h>
+#include <qrcode.h>
 #include "render.h"
 
 static SPIClass hspi(HSPI);
@@ -205,9 +206,10 @@ static void tag(int x, int y, const char* label, uint16_t bg) {
   text(x + 4, y, label, &FreeSans9pt7b, fg);
 }
 
-static void drawCell(int x, int y0, const DayForecast& d, int facing) {
-  int lo = max(1, (int)floorf(d.waveMaxFt * 0.8f));  // placeholder until the surf model lands
-  int hi = max(2, (int)ceilf(d.waveMaxFt));
+static void drawCell(int x, int y0, const DayForecast& d, const SpotSetting& spot) {
+  int facing = spot.facing;
+  int lo, hi;
+  surfRange(spot, d.waveMaxFt, d.swellPeriodS, d.swellDirDeg, lo, hi);
   char buf[16];
   snprintf(buf, sizeof(buf), "%d-%d", lo, hi);
   int adv = text(x, y0 + 28, buf, &FreeSansBold18pt7b);
@@ -235,7 +237,7 @@ static void drawCell(int x, int y0, const DayForecast& d, int facing) {
 }
 
 static void drawTides(const TideTable& tt, int col, const char* date) {
-  int ty = HEAD_H + DAYS_H + NUM_SPOTS * ROW_H;
+  int ty = HEAD_H + DAYS_H + MAX_SPOTS * ROW_H;
   int x = LABEL_W + col * COL_W + 8, k = 0;
   for (int e = 0; e < tt.count && k < 4; e++) {
     const TideEvent& ev = tt.events[e];
@@ -267,7 +269,7 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
   int start = nowMin >= b.sunsetHour * 60 + b.sunsetMinute ? 1 : 0;  // keep "Today" until sunset
 
   float maxFt = 0;
-  for (int s = 0; s < NUM_SPOTS; s++)
+  for (int s = 0; s < settings.numSpots; s++)
     for (int k = start * 24; k < (start + NDAYS) * 24 && k < b.spots[s].numHours; k++)
       if (!isnan(b.spots[s].hourlyWaveFt[k])) maxFt = max(maxFt, b.spots[s].hourlyWaveFt[k]);
   float topFt = max(4.0f, ceilf(maxFt / 2) * 2);
@@ -287,10 +289,11 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
     }
     display.fillRect(0, HEAD_H + DAYS_H - 1, W, 2, INK);
 
-    for (int r = 0; r < NUM_SPOTS; r++) {
+    for (int r = 0; r < settings.numSpots; r++) {
       int y0 = HEAD_H + DAYS_H + r * ROW_H;
       char name[24];
-      strlcpy(name, SPOTS[r].name, sizeof(name));
+      strlcpy(name, settings.spots[r].name, sizeof(name));
+      for (char* c = name; *c; c++) *c = toupper(*c);
       char* sp = strchr(name, ' ');
       if (sp) *sp = 0;
       text(12, y0 + 22, name, &FreeSansBold9pt7b);
@@ -299,15 +302,16 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
       for (int i = 0; i < NDAYS; i++) {
         int di = start + i;
         if (di >= b.spots[r].numDays) break;
-        drawCell(LABEL_W + i * COL_W + 8, y0, b.spots[r].days[di], SPOTS[r].facing);
+        drawCell(LABEL_W + i * COL_W + 8, y0, b.spots[r].days[di], settings.spots[r]);
       }
       display.drawFastHLine(0, y0 + ROW_H, W, INK);
     }
     for (int i = 0; i < NDAYS; i++)
       display.drawFastVLine(LABEL_W + i * COL_W, HEAD_H + DAYS_H, H - HEAD_H - DAYS_H, INK);
 
-    int ty = HEAD_H + DAYS_H + NUM_SPOTS * ROW_H;
-    text(12, ty + 18, "TIDES SF", &FreeSansBold9pt7b);
+    int ty = HEAD_H + DAYS_H + MAX_SPOTS * ROW_H;
+    text(12, ty + 18, "TIDES", &FreeSansBold9pt7b);
+    text(12, ty + 36, settings.spots[0].tideName, &FreeSans9pt7b);
     display.setFont(nullptr);
     display.setTextColor(INK);
     display.setCursor(8, ty + 64);
@@ -315,7 +319,7 @@ void renderForecast(const Bundle& b, const struct tm& now, float batteryV) {
     for (int i = 0; i < NDAYS; i++) {
       int di = start + i;
       if (di >= b.spots[0].numDays) break;
-      drawTides(b.tides[DISPLAY_TIDE_STATION], i, b.spots[0].days[di].date);
+      drawTides(b.tides[0], i, b.spots[0].days[di].date);
     }
   } while (display.nextPage());
 }
@@ -329,6 +333,53 @@ void renderMessage(const char* title, const char* line) {
     text(14, 28, "DUCK-DIVE", &FreeSansBold12pt7b, T.title);
     text(W / 2, 220, title, &FreeSansBold24pt7b, INK, CENTER);
     text(W / 2, 270, line, &FreeSans9pt7b, INK, CENTER);
+  } while (display.nextPage());
+}
+
+struct QrCtx { int x0, y0, scale; };
+
+static QrCtx qrCtx;  // global so it works whichever callback form the core calls
+
+static void qrDraw(esp_qrcode_handle_t qr) {
+  QrCtx* c = &qrCtx;
+  int size = esp_qrcode_get_size(qr);
+  display.fillRect(c->x0 - 2 * c->scale, c->y0 - 2 * c->scale, (size + 4) * c->scale, (size + 4) * c->scale, PAPER);
+  for (int y = 0; y < size; y++)
+    for (int x = 0; x < size; x++)
+      if (esp_qrcode_get_module(qr, x, y))
+        display.fillRect(c->x0 + x * c->scale, c->y0 + y * c->scale, c->scale, c->scale, INK);
+}
+
+// Uses the QR encoder built into the ESP32 core.
+static void drawQr(const char* payload, int x0, int y0, int scale) {
+  qrCtx = {x0, y0, scale};
+  esp_qrcode_config_t cfg = {};
+  cfg.display_func = qrDraw;
+  cfg.max_qrcode_version = 6;
+  cfg.qrcode_ecc_level = ESP_QRCODE_ECC_MED;
+  esp_qrcode_generate(&cfg, payload);
+}
+
+void renderSetup(const String& apName) {
+  String payload = "WIFI:T:nopass;S:" + apName + ";;";
+  display.setFullWindow();
+  display.firstPage();
+  do {
+    display.fillScreen(PAPER);
+    paint(0, 0, W, HEAD_H, T.head);
+    text(14, 28, "DUCK-DIVE", &FreeSansBold12pt7b, T.title);
+    text(W - 14, 26, "Let's get you set up", &FreeSans9pt7b, T.title, RIGHT);
+    drawQr(payload.c_str(), 60, 110, 8);
+    int x = 380;
+    text(x, 120, "1. Scan with your phone", &FreeSansBold12pt7b);
+    text(x, 146, "or join this Wi-Fi network:", &FreeSans9pt7b);
+    text(x, 176, apName.c_str(), &FreeSansBold12pt7b, COLOR ? GxEPD_BLUE : INK);
+    text(x, 230, "2. A setup page opens.", &FreeSansBold12pt7b);
+    text(x, 256, "If not, browse to 192.168.4.1", &FreeSans9pt7b);
+    text(x, 310, "3. Pick your home Wi-Fi", &FreeSansBold12pt7b);
+    text(x, 336, "and type its password.", &FreeSans9pt7b);
+    text(x, 400, "Setup waits 10 minutes. To start again,", &FreeSans9pt7b);
+    text(x, 422, "hold the left button for 3 seconds.", &FreeSans9pt7b);
   } while (display.nextPage());
 }
 

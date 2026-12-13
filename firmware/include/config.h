@@ -1,6 +1,6 @@
 #pragma once
 
-// ---- Hardware pins (reTerminal E1001, from Seeed wiki) ----
+// ---- Hardware pins (reTerminal E1001/E1002 share these, from Seeed wiki) ----
 #define EPD_SCK_PIN   7
 #define EPD_MOSI_PIN  9
 #define EPD_CS_PIN    10
@@ -24,22 +24,11 @@
 #define BATTERY_LOW_V    3.45f  // show warning icon
 #define BATTERY_EMPTY_V  3.30f  // show "charge me" and stop refreshing
 
+// ---- Setup hotspot ----
+#define AP_PREFIX          "Duck-Dive-"   // + last 4 hex digits of the MAC
+#define PORTAL_TIMEOUT_MS  (10UL * 60 * 1000)  // give up and sleep after 10 minutes
+#define SETUP_HOLD_MS      3000           // hold KEY0 this long on wake to re-run setup
+#define WIFI_FAILS_FOR_SETUP 3            // consecutive failed connects before showing setup
+
 // ---- Spots ----
-struct SpotConfig {
-  const char* name;
-  float lat, lon;     // offshore point for waves
-  float wlat, wlon;   // beach point for wind
-  int facing;         // compass direction the beach faces (offshore wind blows from facing+180)
-  int tideStation;    // index into TIDE_STATIONS
-};
-
-static const SpotConfig SPOTS[] = {
-  {"OCEAN BEACH", 37.755f, -122.52f,  37.755f, -122.51f, 270, 0},
-  {"PALO MARIN",  37.93f,  -122.74f,  37.93f,  -122.73f, 200, 1},
-  {"RODEO BEACH", 37.83f,  -122.545f, 37.83f,  -122.54f, 250, 0},
-};
-static const int NUM_SPOTS = sizeof(SPOTS) / sizeof(SPOTS[0]);
-
-static const char* TIDE_STATIONS[] = {"9414290" /* San Francisco */, "9414958" /* Bolinas Lagoon */};
-static const int NUM_STATIONS = 2;
-static const int DISPLAY_TIDE_STATION = 0;  // station shown in the tide row
+#define MAX_SPOTS 3

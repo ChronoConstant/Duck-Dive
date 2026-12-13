@@ -1,19 +1,17 @@
-// Surf forecast e-ink display: wake, fetch, draw, deep sleep.
+// Duck-Dive surf forecast display: wake, fetch, draw, deep sleep.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <time.h>
 #include <esp_sleep.h>
 #include "config.h"
+#include "settings.h"
 #include "model.h"
 #include "render.h"
-#if __has_include("secrets.h")
-#include "secrets.h"
-#else
-#error "Copy include/secrets.example.h to include/secrets.h and set your Wi-Fi details"
-#endif
+#include "portal.h"
 
 RTC_DATA_ATTR static bool emptyScreenShown = false;
-static Bundle bundle;  // ~3 KB, keep off the stack
+RTC_DATA_ATTR static int wifiFails = 0;
+static Bundle bundle;  // keep off the stack
 
 static float readBatteryV() {
   pinMode(BATTERY_ENABLE_PIN, OUTPUT);
@@ -27,7 +25,7 @@ static float readBatteryV() {
 
 static bool connectWiFi() {
   WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  WiFi.begin(settings.ssid, settings.pass);
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED) {
     if (millis() - t0 > WIFI_TIMEOUT_MS) return false;
@@ -58,9 +56,31 @@ static void sleepFor(uint64_t seconds) {
   displaySleep();
   Serial.printf("Sleeping %llu s\n", seconds);
   Serial.flush();
-  esp_sleep_enable_ext0_wakeup((gpio_num_t)BUTTON_KEY0, 0);  // KEY0 = refresh now
+  esp_sleep_enable_ext0_wakeup((gpio_num_t)BUTTON_KEY0, 0);  // KEY0 = refresh now / hold for setup
   if (seconds) esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
   esp_deep_sleep_start();
+}
+
+static bool buttonHeld(uint32_t ms) {
+  uint32_t t0 = millis();
+  while (digitalRead(BUTTON_KEY0) == LOW) {
+    if (millis() - t0 >= ms) return true;
+    delay(20);
+  }
+  return false;
+}
+
+static void runSetup() {
+  WiFi.mode(WIFI_AP_STA);  // MAC needed for the id
+  String ap = String(AP_PREFIX) + deviceId().substring(2);
+  renderSetup(ap);
+  if (runSetupPortal(ap)) {
+    wifiFails = 0;
+    renderMessage("All set!", "Fetching your surf forecast...");
+    ESP.restart();
+  }
+  renderMessage("Setup paused", "Hold the left button for 3 seconds to try again.");
+  sleepFor(0);
 }
 
 void setup() {
@@ -72,6 +92,7 @@ void setup() {
   float batteryV = readBatteryV();
   Serial.printf("Battery %.2f V\n", batteryV);
   displayInit();
+  loadSettings();
 
   if (batteryV < BATTERY_EMPTY_V) {
     if (!emptyScreenShown) {
@@ -82,14 +103,25 @@ void setup() {
   }
   emptyScreenShown = false;
 
+  bool woke = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
+  if (settings.ssid[0] == 0 || (woke && buttonHeld(SETUP_HOLD_MS))) runSetup();
+
   struct tm now = {};
-  bool ok = connectWiFi() && syncTime(now) && fetchBundle(bundle, now);
+  bool online = connectWiFi();
+  if (!online) {
+    wifiFails++;
+    if (wifiFails >= WIFI_FAILS_FOR_SETUP) {
+      renderMessage("Can't reach Wi-Fi", "Hold the left button for 3 seconds to change networks.");
+      wifiFails = 0;
+    }
+  } else {
+    wifiFails = 0;
+  }
+  bool ok = online && syncTime(now) && fetchBundle(bundle, now);
   if (ok) {
     renderForecast(bundle, now, batteryV);
   } else if (!getLocalTime(&now, 100)) {
-    // No clock at all (cold boot without Wi-Fi): show a hint and retry soon.
-    renderMessage("No connection", "Will retry in 15 minutes. Check Wi-Fi settings.");
-    sleepFor(RETRY_MINUTES * 60);
+    sleepFor(RETRY_MINUTES * 60);  // no clock yet: just retry soon
   }
   int sunsetMin = bundle.sunsetHour * 60 + bundle.sunsetMinute;
   sleepFor(secondsUntilNext(now, ok, ok ? sunsetMin : 24 * 60));

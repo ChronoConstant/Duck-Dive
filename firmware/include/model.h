@@ -1,6 +1,7 @@
 #pragma once
 #include <Arduino.h>
 #include "config.h"
+#include "settings.h"
 
 static const int MAX_DAYS = 7;
 static const int MAX_TIDES = 40;
@@ -38,8 +39,8 @@ struct TideTable {
 };
 
 struct Bundle {
-  SpotForecast spots[NUM_SPOTS];
-  TideTable tides[NUM_STATIONS];
+  SpotForecast spots[MAX_SPOTS];
+  TideTable tides[MAX_SPOTS];   // one per spot (spots sharing a station share the fetch)
   int waterTempF;
   int sunsetHour, sunsetMinute;   // today, local
   bool ok;
