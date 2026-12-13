@@ -32,8 +32,8 @@
 
 // ---- Companion website / backend ----
 // Leave API_BASE empty to run standalone with the built-in spots.
-#define API_BASE   "https://duck-dive-api.REPLACE.workers.dev"
-#define SITE_URL   "duck-dive.pages.dev"   // shown next to the pairing code; update after deploying the site
+#define API_BASE   "https://duckdive.andromedaarchive.net"
+#define SITE_URL   "duckdive.andromedaarchive.net"   // shown next to the pairing code
 
 // ---- Spots ----
 #define MAX_SPOTS 3

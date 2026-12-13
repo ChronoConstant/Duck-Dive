@@ -1,5 +1,5 @@
 // Duck-Dive setup site. Talks to the backend in backend/src/index.js.
-const API = "https://duck-dive-api.REPLACE.workers.dev/api";  // update after deploying the backend
+const API = "/api";  // the Worker is routed at /api/* on the same domain as this site
 const MAX_SPOTS = 3;
 const COMPASS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
 
