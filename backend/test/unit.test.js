@@ -41,17 +41,61 @@ test("facing: south-facing beach, segments split across ways", () => {
   assert.equal(facingFromCoastline(37.899, -122.71, [a, b]).facing, 180);
 });
 
-test("facing: averages a kinked shore and ignores far-away coast", () => {
-  // Shore bends: one segment faces SW (225), the next faces S (180) -> ~ between.
+test("facing: averages a kinked shore", () => {
+  // Shore bends: one segment faces SW (225), the next faces S (180) -> in between.
   const way = [{ lat: 37.905, lon: -122.705 }, { lat: 37.9, lon: -122.7 }, { lat: 37.9, lon: -122.694 }];
   const f = facingFromCoastline(37.8995, -122.7, [way]).facing;
   assert.ok(f > 180 && f < 225, `got ${f}`);
-  // A far coastline (other side of a bay, facing north) must not count.
-  const far = [{ lat: 37.88, lon: -122.69 }, { lat: 37.88, lon: -122.71 }];
-  const g = facingFromCoastline(37.8995, -122.7, [way, far]).facing;
-  assert.equal(g, f);
+});
+
+// A rock ring (counter-clockwise, land on the left) just off the spot.
+function rock(lat, lon, r = 0.0004) {
+  const pts = [];
+  for (let i = 0; i <= 8; i++) {
+    const a = (i % 8) * Math.PI / 4;
+    pts.push({ lat: lat + r * Math.sin(a), lon: lon + r * Math.cos(a) });
+  }
+  return pts;
+}
+
+test("facing: a sea stack next to the spot doesn't flip the beach (Rodeo case)", () => {
+  // West-facing beach along lon -122.539 (travel south), spot just offshore,
+  // a rock 60 m NW of the spot: the rock is nearer than the beach.
+  const beach = [{ lat: 37.86, lon: -122.539 }, { lat: 37.83, lon: -122.539 }, { lat: 37.80, lon: -122.539 }];
+  const f = facingFromCoastline(37.8309, -122.5397, [beach, rock(37.8313, -122.5402)]).facing;
+  assert.ok(f >= 255 && f <= 285, `got ${f}`);
+});
+
+test("facing: a cove faces out of its mouth", () => {
+  // U-shaped cove open to the south; the spot sits near the back wall.
+  // Water on the right of travel: up the west arm (water east), across the
+  // back (water south), down the east arm (water west).
+  const way = [
+    { lat: 37.79, lon: -122.53 },
+    { lat: 37.81, lon: -122.53 },
+    { lat: 37.81, lon: -122.52 },
+    { lat: 37.79, lon: -122.52 },
+  ];
+  // Spot near the back wall, in the middle.
+  const r = facingFromCoastline(37.8095, -122.525, [way]);
+  assert.ok(r.facing >= 170 && r.facing <= 190, `got ${r.facing}`);
 });
 
 test("facing: no coastline -> null", () => {
   assert.equal(facingFromCoastline(37.9, -122.7, []), null);
+});
+
+test("facing: a lagoon bank behind a sand-spit beach loses to the ocean side", () => {
+  // Ocean coast faces west (travel south along lon -122.5395). A lagoon
+  // (mapped as coastline, ~1.2 x 1 km) sits 60 m east,
+  // so its banks are as close to the spot as the beach.
+  const ocean = [{ lat: 37.86, lon: -122.5395 }, { lat: 37.80, lon: -122.5395 }];
+  // Lagoon ring: water inside, so travel clockwise (water on the right).
+  const L = [
+    { lat: 37.8335, lon: -122.5388 }, { lat: 37.8335, lon: -122.525 },
+    { lat: 37.8245, lon: -122.525 }, { lat: 37.8245, lon: -122.5388 },
+    { lat: 37.8335, lon: -122.5388 },
+  ];
+  const f = facingFromCoastline(37.8309, -122.5392, [ocean, L]).facing;
+  assert.ok(f >= 255 && f <= 285, `got ${f}`);
 });

@@ -17,7 +17,7 @@
 //   dev:<device_id>   {token_hash, owner_key_hash?, spots, pair_code, created}
 //   tok:<token_hash>  device_id
 //   pair:<code>       device_id   (expires after 24 h)
-//   facing:<lat>,<lon> {facing, distance_m} or {facing:null}  (cached 90 days)
+//   facing2:<lat>,<lon> {facing, distance_m} or {facing:null}  (cached 90 days)
 
 import { OVERPASS, overpassQuery, facingFromCoastline } from "./facing.js";
 
@@ -184,7 +184,7 @@ async function tideStation(url, env, ctx) {
 async function facingLookup(url, env, ctx) {
   const lat = Number(url.searchParams.get("lat")), lon = Number(url.searchParams.get("lon"));
   if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new HttpError(400, "lat and lon required");
-  const key = `facing:${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const key = `facing2:${lat.toFixed(4)},${lon.toFixed(4)}`;
   const hit = await env.KV.get(key, "json");
   if (hit) return json(hit);
   const query = "data=" + encodeURIComponent(overpassQuery(lat.toFixed(5), lon.toFixed(5)));
