@@ -28,7 +28,9 @@ button.primary:disabled { opacity: .45; cursor: default; }
 .spot input[type=text] { flex: 1; font-size: 16px; padding: 8px; border: 1px solid #aaa; border-radius: 6px; }
 .spot .remove { background: none; border: 0; color: var(--red); font-weight: 700; cursor: pointer; }
 .facing { display: flex; align-items: center; gap: 10px; }
-.facing input { flex: 1; }
+.facing .fv { flex: 1; }
+.facing-adjust input { width: 100%; }
+button.link { background: none; border: 0; padding: 0; color: var(--blue); text-decoration: underline; cursor: pointer; font: inherit; }
 .compass { width: 44px; height: 44px; border: 2px solid var(--ink); border-radius: 50%; position: relative; flex: none; }
 .compass i { position: absolute; left: 50%; top: 4px; width: 3px; height: 18px; background: var(--blue); transform-origin: 50% 18px; margin-left: -1.5px; }
 .muted { color: #666; font-size: 14px; }

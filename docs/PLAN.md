@@ -31,3 +31,6 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
 - Site and API share one host; the address is built into the firmware, so changing
   it means re-flashing displays.
 - Wi-Fi setup is on the device (hotspot + QR), not through the browser installer.
+- Beach facing is worked out automatically from the OSM coastline (`/api/facing`,
+  cached 90 days per location); the site only shows a slider behind "Adjust", or
+  when no coastline is found.

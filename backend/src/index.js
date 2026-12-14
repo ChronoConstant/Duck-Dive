@@ -11,11 +11,15 @@
 // Lookups (cached)
 //   GET  /api/spots                    OpenSwells spot directory
 //   GET  /api/tide-station?lat=&lon=   nearest NOAA tide prediction station
+//   GET  /api/facing?lat=&lon=         beach facing from OSM coastline {facing, distance_m}
 //
 // KV keys
 //   dev:<device_id>   {token_hash, owner_key_hash?, spots, pair_code, created}
 //   tok:<token_hash>  device_id
 //   pair:<code>       device_id   (expires after 24 h)
+//   facing:<lat>,<lon> {facing, distance_m} or {facing:null}  (cached 90 days)
+
+import { OVERPASS, overpassQuery, facingFromCoastline } from "./facing.js";
 
 const OPENSWELLS = "https://openswells.com";
 const NOAA_STATIONS =
@@ -56,6 +60,7 @@ async function route(req, env, ctx) {
 
   if (m === "GET" && p === "/api/spots") return cachedProxy(`${OPENSWELLS}/api/spots`, 86400, ctx);
   if (m === "GET" && p === "/api/tide-station") return tideStation(url, env, ctx);
+  if (m === "GET" && p === "/api/facing") return facingLookup(url, env, ctx);
 
   throw new HttpError(404, "not found");
 }
@@ -172,6 +177,28 @@ async function tideStation(url, env, ctx) {
   }
   if (!best || best.km > 150) return json({ station: null });
   return json({ station: { id: best.id, name: best.name, km: Math.round(best.km * 10) / 10 } });
+}
+
+// Looked up once per spot location and cached, so OSM's Overpass API sees at
+// most one request per new spot anyone picks.
+async function facingLookup(url, env, ctx) {
+  const lat = Number(url.searchParams.get("lat")), lon = Number(url.searchParams.get("lon"));
+  if (!(Math.abs(lat) <= 90 && Math.abs(lon) <= 180)) throw new HttpError(400, "lat and lon required");
+  const key = `facing:${lat.toFixed(4)},${lon.toFixed(4)}`;
+  const hit = await env.KV.get(key, "json");
+  if (hit) return json(hit);
+  const r = await fetch(OVERPASS, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "duck-dive/0.3" },
+    body: "data=" + encodeURIComponent(overpassQuery(lat.toFixed(5), lon.toFixed(5))),
+  });
+  if (!r.ok) throw new HttpError(502, "coastline lookup unavailable");
+  const data = await r.json();
+  if (data.remark) throw new HttpError(502, "coastline lookup timed out"); // don't cache
+  const ways = (data.elements || []).filter((e) => e.geometry).map((e) => e.geometry);
+  const result = facingFromCoastline(lat, lon, ways) || { facing: null };
+  ctx.waitUntil(env.KV.put(key, JSON.stringify(result), { expirationTtl: 90 * 86400 }));
+  return json(result);
 }
 
 async function cachedProxy(target, ttl, ctx) {

@@ -24,6 +24,7 @@ spots, built on the Seeed reTerminal E1002 (7.3" six-color) or E1001
 | Hourly swell shape (scaled to OpenSwells), period, direction, water temp | [Open-Meteo Marine](https://open-meteo.com) |
 | Wind, sunset | [Open-Meteo Forecast](https://open-meteo.com) |
 | Tides | [NOAA CO-OPS](https://tidesandcurrents.noaa.gov) |
+| Beach facing (for offshore/onshore wind), looked up once per spot at setup | [OpenStreetMap](https://www.openstreetmap.org/copyright) coastline via Overpass, cached by our API |
 
 Each display calls these directly (about 7 small requests per refresh, 9 refreshes a day).
 Open-Meteo's free tier is for non-commercial use.

@@ -144,13 +144,19 @@ async function addSpot(s) {
     $("#save-msg").textContent = `You can pick up to ${MAX_SPOTS} spots. Remove one first.`;
     return;
   }
-  const spot = { facing: 270, ...s };
+  const spot = { facing: 270, facing_src: "pending", ...s };
   state.spots.push(spot);
   renderChosen();
-  try {
-    const { station } = await api(`/tide-station?lat=${spot.lat}&lon=${spot.lon}`);
-    if (station) { spot.tide_station = station.id; spot.tide_name = shortName(station.name); }
-  } catch { /* tides are optional */ }
+  await Promise.all([
+    api(`/tide-station?lat=${spot.lat}&lon=${spot.lon}`).then(({ station }) => {
+      if (station) { spot.tide_station = station.id; spot.tide_name = shortName(station.name); }
+    }).catch(() => { /* tides are optional */ }),
+    api(`/facing?lat=${spot.lat}&lon=${spot.lon}`).then(({ facing }) => {
+      if (spot.facing_src !== "pending") return; // user already set it by hand
+      if (facing == null) { spot.facing_src = "unknown"; return; }
+      spot.facing = facing; spot.facing_src = "auto";
+    }).catch(() => { if (spot.facing_src === "pending") spot.facing_src = "unknown"; }),
+  ]);
   renderChosen();
 }
 
@@ -167,7 +173,8 @@ function renderChosen() {
     el.innerHTML = `
       <div class="top"><input type="text" maxlength="23"><button class="remove" title="Remove">Remove</button></div>
       <div class="facing"><div class="compass"><i></i></div>
-        <input type="range" min="0" max="359" step="1"><span class="fv"></span></div>
+        <span class="fv"></span><button class="link adjust" type="button">Adjust</button></div>
+      <div class="facing-adjust" hidden><input type="range" min="0" max="359" step="1"></div>
       <div class="muted tide"></div>`;
     const name = el.querySelector("input[type=text]");
     name.value = s.name;
@@ -175,13 +182,23 @@ function renderChosen() {
     const range = el.querySelector("input[type=range]");
     const needle = el.querySelector(".compass i");
     const fv = el.querySelector(".fv");
+    const adjust = el.querySelector(".facing-adjust");
     const setFacing = (deg) => {
       s.facing = +deg;
       needle.style.transform = `rotate(${deg}deg)`;
-      fv.textContent = `Beach faces ${COMPASS[Math.round(deg / 22.5) % 16]} (${deg}°)`;
+      const dir = `${COMPASS[Math.round(deg / 22.5) % 16]} (${deg}°)`;
+      fv.textContent = {
+        pending: "Working out which way the beach faces...",
+        auto: `Beach faces ${dir}, from the coastline`,
+        unknown: `Couldn't find the coastline here. Set which way the beach faces (now ${dir}).`,
+        manual: `Beach faces ${dir}, set by you`,
+        saved: `Beach faces ${dir}`,
+      }[s.facing_src || "saved"];
     };
     range.value = s.facing;
-    range.oninput = () => setFacing(range.value);
+    range.oninput = () => { s.facing_src = "manual"; setFacing(range.value); };
+    el.querySelector(".adjust").onclick = () => (adjust.hidden = !adjust.hidden);
+    if (s.facing_src === "unknown") adjust.hidden = false;
     setFacing(s.facing);
     el.querySelector(".tide").textContent = s.tide_station
       ? `Tides from NOAA station ${s.tide_name || s.tide_station}`
