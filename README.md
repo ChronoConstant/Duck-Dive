@@ -1,3 +1,5 @@
+This software is untested on a physical device. Still awaiting hardware for testing.
+
 # Duck-Dive
 Open source surf forecast e-ink display
 
