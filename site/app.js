@@ -151,13 +151,33 @@ async function addSpot(s) {
     api(`/tide-station?lat=${spot.lat}&lon=${spot.lon}`).then(({ station }) => {
       if (station) { spot.tide_station = station.id; spot.tide_name = shortName(station.name); spot.tide_full = station.name; }
     }).catch(() => { /* tides are optional */ }),
-    api(`/facing?lat=${spot.lat}&lon=${spot.lon}`).then(({ facing }) => {
+    lookupFacing(spot).then(({ facing }) => {
       if (spot.facing_src !== "pending") return; // user already set it by hand
       if (facing == null) { spot.facing_src = "unknown"; return; }
       spot.facing = facing; spot.facing_src = "auto";
     }).catch(() => { if (spot.facing_src === "pending") spot.facing_src = "unknown"; }),
   ]);
   renderChosen();
+}
+
+// Coastline lookups go one at a time (the public map servers refuse
+// parallel requests) and retry a couple of times if they're busy.
+let facingQueue = Promise.resolve();
+function lookupFacing(spot) {
+  const run = async () => {
+    for (let attempt = 0; ; attempt++) {
+      if (!state.spots.includes(spot)) return { facing: null }; // removed meanwhile
+      try {
+        return await api(`/facing?lat=${spot.lat}&lon=${spot.lon}`);
+      } catch (e) {
+        if (attempt >= 2) throw e;
+        await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+      }
+    }
+  };
+  const p = facingQueue.then(run, run);
+  facingQueue = p.catch(() => {});
+  return p;
 }
 
 // The display's tide label holds 11 characters, so tidy NOAA's station name.
