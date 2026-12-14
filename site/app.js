@@ -149,7 +149,7 @@ async function addSpot(s) {
   renderChosen();
   await Promise.all([
     api(`/tide-station?lat=${spot.lat}&lon=${spot.lon}`).then(({ station }) => {
-      if (station) { spot.tide_station = station.id; spot.tide_name = shortName(station.name); }
+      if (station) { spot.tide_station = station.id; spot.tide_name = shortName(station.name); spot.tide_full = station.name; }
     }).catch(() => { /* tides are optional */ }),
     api(`/facing?lat=${spot.lat}&lon=${spot.lon}`).then(({ facing }) => {
       if (spot.facing_src !== "pending") return; // user already set it by hand
@@ -160,8 +160,15 @@ async function addSpot(s) {
   renderChosen();
 }
 
+// The display's tide label holds 11 characters, so tidy NOAA's station name.
 function shortName(n) {
-  return n.split(/[ ,(]/)[0].replace(/^\w/, (c) => c.toUpperCase()).slice(0, 11);
+  let t = n.replace(/\(.*?\)/g, "").replace(/,.*$/, "").replace(/\s+/g, " ").trim();
+  if (t === t.toUpperCase()) t = t.toLowerCase();
+  t = t.replace(/\b\w/g, (c) => c.toUpperCase());
+  if (t.length <= 11) return t;
+  t = t.replace(/^San Francisco\b/, "SF").replace(/\bPoint\b/g, "Pt").replace(/\bFort\b/g, "Ft")
+       .replace(/\bSaint\b/g, "St").replace(/\bHarbor\b/g, "Hbr").replace(/\bEntrance\b/g, "Ent");
+  return t.length <= 11 ? t : t.slice(0, 11).trim();
 }
 
 function renderChosen() {
@@ -201,7 +208,7 @@ function renderChosen() {
     if (s.facing_src === "unknown") adjust.hidden = false;
     setFacing(s.facing);
     el.querySelector(".tide").textContent = s.tide_station
-      ? `Tides from NOAA station ${s.tide_name || s.tide_station}`
+      ? `Tides from NOAA station ${s.tide_full || s.tide_name || s.tide_station}`
       : "Looking up the nearest tide station...";
     el.querySelector(".remove").onclick = () => { state.spots.splice(i, 1); renderChosen(); };
     box.appendChild(el);
