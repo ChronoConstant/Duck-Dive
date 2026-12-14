@@ -542,7 +542,7 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
       float x0 = TX + i * cw, cx = x0 + cw / 2;
       if (i == bi) bestBorder(x0 + 2, y0 + 5, x0 + cw - 2, y1 - 5);
       else if (i && i - 1 != bi) display.drawFastVLine(x0, y0 + 14, (y1 - 14) - (y0 + 14), INK);
-      uint16_t col = i == bi ? RED : INK;
+      uint16_t col = INK;   // best day is marked by its red border only
       char nm[12];
       dayName(v.d->date, nm, sizeof(nm));
       text(cx, ym - 30, nm, F_B13, col, C);
@@ -616,24 +616,24 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
     else if (i && i - 1 != hot) display.drawFastVLine(x0, ty0 + 14, (ty1 - 14) - (ty0 + 14), INK);
     char nm[12];
     dayName(date, nm, sizeof(nm));
-    text(cx, ty0 + 10, nm, F_B13, i == hot ? RED : INK, C);
-    const TideEvent *hi = nullptr, *lo = nullptr;
-    for (int e = 0; e < tt.count; e++) {
+    text(cx, ty0 + 10, nm, F_B13, INK, C);
+    // every tide that day, in order: marker (up = high, down = low), time, height
+    int k = 0;
+    for (int e = 0; e < tt.count && k < 4; e++) {
       const TideEvent& ev = tt.events[e];
       if (strncmp(ev.date, date, 10) != 0) continue;
-      if (ev.type == 'H' && (!hi || ev.ft > hi->ft)) hi = &ev;
-      if (ev.type == 'L' && (!lo || ev.ft < lo->ft)) lo = &ev;
-    }
-    const TideEvent* rows[2] = {hi, lo};
-    for (int k = 0; k < 2; k++) {
-      if (!rows[k]) continue;
-      uint16_t c = k ? RED : INK;
-      char t[12], line[20];
-      hm(*rows[k], t, sizeof(t));
-      snprintf(line, sizeof(line), "%c %s", k ? 'L' : 'H', t);
-      text(cx, ty0 + 36 + k * 38, line, F_B16, c, C);
-      snprintf(line, sizeof(line), "%.1f ft", rows[k]->ft);
-      text(cx, ty0 + 55 + k * 38, line, F_SB11, c, C);
+      bool low = ev.type == 'L';
+      uint16_t c = low ? RED : INK;
+      int yy = ty0 + 34 + k * 23;            // row top
+      int mx = x0 + 10, my = yy + 5;
+      if (low) display.fillTriangle(mx - 4, my - 3, mx + 4, my - 3, mx, my + 3, c);
+      else     display.fillTriangle(mx - 4, my + 3, mx + 4, my + 3, mx, my - 3, c);
+      char t[12], h[8];
+      hm(ev, t, sizeof(t));
+      text(x0 + 17, yy + 1, t, F_B11, c);
+      snprintf(h, sizeof(h), "%.1f", ev.ft);
+      text(x0 + cw - 6, yy + 1, h, F_SB11, c, R);
+      k++;
     }
   }
   // Data credits (OpenSwells asks for a link back; Open-Meteo data is CC-BY 4.0)
@@ -761,7 +761,7 @@ static void drawDetail(const Bundle& b, int idx, const struct tm& now, float bat
     float x0 = tb0 + 8 + i * cw, cx = x0 + cw / 2;
     if (i == bi) bestBorder(x0 + 1, 110, x0 + cw - 1, 170);
     else if (i && i - 1 != bi) display.drawFastVLine(x0, 116, 50, INK);
-    uint16_t c = i == bi ? RED : INK;
+    uint16_t c = INK;
     char nm[12];
     dayName(v.d->date, nm, sizeof(nm));
     text(cx, 113, nm, F_B11, c, C);
