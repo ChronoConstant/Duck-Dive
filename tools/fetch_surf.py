@@ -2,7 +2,7 @@
 """Fetch the same data the display uses and print it as a JSON bundle (stdlib only).
 
 Use sparingly: these are free community APIs. For layout work, render
-tools/sample_bundle.json with tools/preview.py instead of fetching.
+tools/sample_bundle.json with tools/host_render/run.sh instead of fetching.
 
 Sources (free, no API key):
   - OpenSwells: per-spot daily surf height

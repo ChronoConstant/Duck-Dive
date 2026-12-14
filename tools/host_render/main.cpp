@@ -7,7 +7,7 @@ Settings settings;
 void fillBundle(Bundle& b, struct tm& now);
 
 static void rgb(uint16_t c, uint8_t* p) {
-  switch (c) {   // roughly how the pigments look (same values as tools/preview_pages.py)
+  switch (c) {   // roughly how the pigments look
     case 0x0000: p[0] = 28; p[1] = 28; p[2] = 32; break;
     case 0xF800: p[0] = 196; p[1] = 40; p[2] = 36; break;
     case 0xFFE0: p[0] = 236; p[1] = 200; p[2] = 40; break;

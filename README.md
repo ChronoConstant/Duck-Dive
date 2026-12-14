@@ -7,22 +7,29 @@ spots, built on the Seeed reTerminal E1002 (7.3" six-color) or E1001
 
 **Live setup site:** https://duckdive.andromedaarchive.net
 
-![Layout](docs/layout.png)
+![Overview page](docs/screens/overview.png)
+
+![Spot detail page](docs/screens/spot.png)
 
 ## What the display shows
-- One row per spot, one column per day. Today stays up until sunset, then it rolls to tomorrow.
-- Surf height range per spot and day, plus an hourly swell graph (daylight solid, night dotted)
-- Swell period and direction (14s+ periods highlighted)
-- Wind at 7am, noon and 4pm, colored offshore / cross / onshore for each beach
-- Daily high/low tides, water temperature, a low-battery warning
-- Rows stretch to fill the screen when fewer than 3 spots are picked
+**Overview page:** one card per spot (up to 3) with today's surf, a rating icon and tag
+(flat / poor / fair / good / epic from OpenSwells), wind at 7am, noon and 4pm colored
+offshore / cross / onshore, and the next days with the best day outlined in red.
+A tide card shows the curve plus each day's high and low. Today stays up until sunset,
+then it rolls to tomorrow.
+
+**Spot pages (one per spot):** a map of which way the beach faces with the swell coming
+in, a 5-day trend with an hourly swell line, and cards for surf, wind, tide, water temp,
+weather, swell power, sunset and consistency.
+
+The header shows water temp, when it last updated, which page you're on and battery.
 
 ## Data sources (free, no API keys)
 | What | Source |
 |---|---|
 | Surf height per spot | [OpenSwells](https://openswells.com) |
 | Hourly swell shape (scaled to OpenSwells), period, direction, water temp | [Open-Meteo Marine](https://open-meteo.com) |
-| Wind, sunset | [Open-Meteo Forecast](https://open-meteo.com) |
+| Wind, sunset, weather | [Open-Meteo Forecast](https://open-meteo.com) |
 | Tides | [NOAA CO-OPS](https://tidesandcurrents.noaa.gov) |
 | Beach facing (for offshore/onshore wind), looked up once per spot at setup | [OpenStreetMap](https://www.openstreetmap.org/copyright) coastline via Overpass, cached by our API |
 
@@ -47,18 +54,25 @@ Open-Meteo's free tier is for non-commercial use.
 | `firmware/` | PlatformIO project (ESP32-S3). `pio run -e e1002` or `-e e1001` |
 | `backend/` | Cloudflare Worker + KV: pairing and per-display spots. `npm test` |
 | `site/` | Setup website (Cloudflare Pages), including installer images in `site/firmware/` |
-| `tools/` | `preview.py` renders the layout to PNG; `fetch_surf.py` fetches live data; `build_web_firmware.sh` rebuilds the installer images |
-| `docs/` | `PLAN.md` (status and next steps), `DEPLOY.md` (Cloudflare setup), design images |
+| `tools/` | `host_render/` draws the real firmware screens to PNG on a computer; `make_fonts.py` regenerates the display fonts; `fetch_surf.py` fetches live data; `build_web_firmware.sh` rebuilds the installer images |
+| `docs/` | `PLAN.md` (status and next steps), `DEPLOY.md` (Cloudflare setup), `screens/` (current screens) |
 
 ## Display behaviour
 - Refreshes every 2 hours from 5am to 9pm, plus once just after sunset.
-- Left button: short press refreshes, hold 3 s to redo Wi-Fi setup.
+- Buttons on top: left = previous page, right = next page (instant, from the saved
+  forecast, no Wi-Fi), middle = refresh now, hold middle 3 s = redo Wi-Fi setup.
+- A scheduled refresh goes back to the overview page.
+- The last forecast is saved on the device, so pages still work offline.
 - Settings (Wi-Fi, spots) live on the device and keep working if the backend is down.
 - Built-in default spots: Ocean Beach, Palo Marin (OpenSwells "RCA"), Rodeo Beach.
 - Schedule, battery thresholds and addresses: `firmware/include/config.h`.
 
-## Previewing layout changes
+## Previewing screen changes
+`tools/host_render` compiles the real `firmware/src/render.cpp` on a computer with
+stand-ins for the display, using `tools/sample_bundle.json`. Run `pio run -e e1002`
+once first so the libraries are downloaded.
 ```
-python3 tools/preview.py tools/sample_bundle.json /tmp/preview.png          # color (Tropical)
-python3 tools/preview.py tools/sample_bundle.json /tmp/preview.png mono     # black/white
+tools/host_render/run.sh /tmp/screens              # color, all pages
+tools/host_render/run.sh /tmp/screens e1001        # black/white
+tools/host_render/run.sh /tmp/screens e1002 SURF-4821   # as an unpaired display
 ```

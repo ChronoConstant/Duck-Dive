@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { validateSpots, normalizeCode, haversineKm } from "../src/index.js";
+import { validateSpots, normalizeCode, haversineKm, pairCodeFrom, DEMO_CODE } from "../src/index.js";
 
 test("pair codes accept loose input", () => {
   assert.equal(normalizeCode("surf-0629"), "SURF-0629");
@@ -98,4 +98,12 @@ test("facing: a lagoon bank behind a sand-spit beach loses to the ocean side", (
   ];
   const f = facingFromCoastline(37.8309, -122.5392, [ocean, L]).facing;
   assert.ok(f >= 255 && f <= 285, `got ${f}`);
+});
+
+test("pair codes never collide with the demo code", () => {
+  for (const n of [0, 9999, 19998, 4294967295, 12345]) {
+    const c = pairCodeFrom(n);
+    assert.match(c, /^SURF-\d{4}$/);
+    assert.notEqual(c, DEMO_CODE);
+  }
 });

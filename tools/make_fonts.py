@@ -5,8 +5,7 @@ Usage: python3 tools/make_fonts.py   (writes firmware/include/fonts/*.h and font
 
 Glyphs are printable ASCII (0x20-0x7E) plus a degree sign stored at 0x7F, so
 firmware strings write "61\x7F" for 61 degrees. Each font also gets its ascent,
-cap height and descent so the renderer can place text by its top or middle the
-way the Python preview (tools/preview_pages.py) does.
+cap height and descent so the renderer can place text by its top or middle.
 Inter is licensed under the SIL Open Font License 1.1.
 """
 import os

@@ -231,10 +231,16 @@ async function cachedProxy(target, ttl, ctx) {
 
 // ---------- helpers ----------
 
+// SURF-0000 is the website's demo code, so it is never given to a real display.
+export const DEMO_CODE = "SURF-0000";
+
+export function pairCodeFrom(n) {
+  return `SURF-${String(1 + (n % 9999)).padStart(4, "0")}`;  // 0001-9999
+}
+
 async function newPairCode(env, id) {
   for (let i = 0; i < 10; i++) {
-    const n = crypto.getRandomValues(new Uint32Array(1))[0] % 10000;
-    const code = `SURF-${String(n).padStart(4, "0")}`;
+    const code = pairCodeFrom(crypto.getRandomValues(new Uint32Array(1))[0]);
     if (!(await env.KV.get(`pair:${code}`))) {
       await env.KV.put(`pair:${code}`, id, { expirationTtl: PAIR_TTL_S });
       return code;

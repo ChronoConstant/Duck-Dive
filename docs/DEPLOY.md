@@ -28,4 +28,4 @@ It deploys on every push. The site must be served over https for USB installs to
 ## Checking it works
 - `curl https://duckdive.andromedaarchive.net/api/tide-station?lat=37.93&lon=-122.74` returns Bolinas Lagoon.
 - Install from the site in Chrome, set up Wi-Fi from the QR code, and the display
-  shows a `SURF-1234` pairing code bottom-left. Enter it on the site and save spots.
+  shows a `SURF-1234` pairing code top-right. Enter it on the site and save spots.

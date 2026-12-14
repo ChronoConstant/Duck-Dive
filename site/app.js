@@ -244,7 +244,7 @@ $("#save").addEventListener("click", async () => {
     msg.className = "msg ok";
     msg.textContent = state.demo
       ? "Saved (demo). With a real display, it would pick these spots up on its next refresh."
-      : "Saved! Your display picks this up on its next refresh. Press its left button to update now.";
+      : "Saved! Your display picks this up on its next refresh. Press the middle button on top to update now.";
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
   }

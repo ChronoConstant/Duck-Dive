@@ -9,11 +9,11 @@ Settings settings;
 // Palo Marin has no OpenSwells entry; RCA (Bolinas side) stands in for it.
 static const char* DEFAULT_SPOTS = R"json([
   {"name":"Ocean Beach","openswells_id":"ocean-beach-usa-california-sf-marin","lat":37.7535,"lon":-122.5119,
-   "facing":270,"tide_station":"9414290","tide_name":"SF"},
+   "facing":263,"tide_station":"9414290","tide_name":"SF"},
   {"name":"Palo Marin","openswells_id":"rca","lat":37.8954,"lon":-122.7005,
    "facing":200,"tide_station":"9414958","tide_name":"Bolinas"},
   {"name":"Rodeo Beach","openswells_id":"fort-cronkite-rodeo-beach","lat":37.8309,"lon":-122.5397,
-   "facing":250,"tide_station":"9414290","tide_name":"SF"}
+   "facing":219,"tide_station":"9414290","tide_name":"SF"}
 ])json";
 
 bool spotsFromJson(const char* json) {

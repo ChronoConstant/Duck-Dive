@@ -1,6 +1,6 @@
-// Draws the v5 layout: an overview page plus one detail page per spot.
-// Mirrors tools/preview_pages.py, which renders the same layout to PNG; keep
-// the two in step when changing positions or sizes.
+// Draws the layout: an overview page plus one detail page per spot.
+// To see changes without the device: tools/host_render/run.sh compiles this
+// file on a PC and writes each page to PNG.
 #include <SPI.h>
 #include <GxEPD2_BW.h>
 #include <GxEPD2_7C.h>
