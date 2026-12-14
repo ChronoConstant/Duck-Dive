@@ -72,11 +72,15 @@ def quality(spot, deg):
     return "off" if diff <= 45 else "cross" if diff <= 110 else "on"
 
 
-def rating(day):
-    """Stand-in for OpenSwells' per-day condition label."""
+CONDITION_COL = {"epic": BLUE, "good": GREEN, "fair": YELLOW, "poor": RED, "flat": None}
+
+
+def condition(day):
+    """OpenSwells' per-day condition. The saved sample predates it, so fall back to height."""
+    if day.get("condition"):
+        return day["condition"]
     h = day["hi_ft"]
-    return ("Flat", None) if h < 1 else ("Small", YELLOW) if h < 3 else ("Fun", GREEN) if h < 6 \
-        else ("Pumping", GREEN) if h < 10 else ("Big", RED)
+    return "flat" if h < 1 else "poor" if h < 3 else "fair" if h < 5 else "good" if h < 10 else "epic"
 
 
 def tides_on(spot, date): return [t for t in spot["tides"] if t["time"].startswith(date)]
@@ -180,6 +184,52 @@ def icon_wave(d, x, y, s, color):
            + bez((0.86, 0.5), (0.8, 0.3), (0.58, 0.3), (0.56, 0.55))    # inside of the tube
            + bez((0.56, 0.55), (0.55, 0.75), (0.75, 0.9), (1.0, 0.95)))  # down to the flats
     d.polygon([(x + px * s, y + py * s) for px, py in pts], fill=color)
+
+
+def _bez(p0, p1, p2, p3, n=12):
+    return [((1 - t) ** 3 * p0[0] + 3 * (1 - t) ** 2 * t * p1[0] + 3 * (1 - t) * t * t * p2[0] + t ** 3 * p3[0],
+             (1 - t) ** 3 * p0[1] + 3 * (1 - t) ** 2 * t * p1[1] + 3 * (1 - t) * t * t * p2[1] + t ** 3 * p3[1])
+            for t in (i / n for i in range(n + 1))]
+
+
+def _curl(cx, cy, r0, a0, a1, r1=None, n=16):
+    """Points along a circle (or a tightening spiral, r0 -> r1) from angle a0 to a1, screen degrees."""
+    r1 = r0 if r1 is None else r1
+    return [(cx + (r0 + (r1 - r0) * i / n) * math.cos(math.radians(a0 + (a1 - a0) * i / n)),
+             cy + (r0 + (r1 - r0) * i / n) * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
+
+
+def icon_condition(d, x, y, s, cond, color):
+    """Line-drawn wave that says how good it is: epic/good = big curl,
+    fair = small curling waves, poor = chop, flat = two still lines."""
+    w = max(2, round(s * 0.09))
+    P = lambda pts: [(x + px * s, y + py * s) for px, py in pts]
+    if cond in ("epic", "good"):
+        face = _bez((0.02, 0.86), (0.34, 0.84), (0.34, 0.14), (0.66, 0.14))
+        lip = _curl(0.66, 0.40, 0.26, -90, 200, r1=0.09)         # lip pitching over into the tube
+        d.line(P(face + lip), fill=color, width=w, joint="curve")
+        d.line(P([(0.02, 0.88), (0.98, 0.88)]), fill=color, width=w)
+        if cond == "epic":   # spray off the lip
+            for dx, dy in ((0.95, 0.12), (0.86, 0.02), (0.99, 0.28)):
+                d.ellipse(P([(dx - 0.045, dy - 0.045), (dx + 0.045, dy + 0.045)]), fill=color)
+    elif cond == "fair":   # a smaller curling wave followed by a low bump
+        face = _bez((0.0, 0.84), (0.24, 0.83), (0.26, 0.36), (0.50, 0.36))
+        lip = _curl(0.50, 0.55, 0.19, -90, 190, r1=0.08)
+        d.line(P(face + lip), fill=color, width=w, joint="curve")
+        bump = _bez((0.56, 0.84), (0.70, 0.84), (0.74, 0.64), (0.84, 0.64)) \
+            + _bez((0.84, 0.64), (0.92, 0.64), (0.94, 0.84), (1.0, 0.84))
+        d.line(P([(0.0, 0.86), (0.56, 0.86)]), fill=color, width=w)
+        d.line(P(bump), fill=color, width=w, joint="curve")
+    elif cond == "poor":
+        pts = []
+        for k in range(3):   # three small choppy humps with a flick
+            x0 = 0.04 + k * 0.31
+            pts += _bez((x0, 0.70), (x0 + 0.06, 0.70), (x0 + 0.08, 0.44), (x0 + 0.18, 0.46)) \
+                + _bez((x0 + 0.18, 0.46), (x0 + 0.26, 0.48), (x0 + 0.24, 0.62), (x0 + 0.31, 0.70))
+        d.line(P(pts), fill=color, width=w, joint="curve")
+    else:  # flat
+        d.line(P([(0.08, 0.48), (0.92, 0.48)]), fill=color, width=w)
+        d.line(P([(0.08, 0.66), (0.92, 0.66)]), fill=color, width=w)
 
 
 def icon_wind(d, x, y, s, color):
@@ -310,18 +360,19 @@ def overview(b, now, sunset, out):
         card(d, [8, y0, 792, y1])
         today = s["shown"][0]
         d.rounded_rectangle([16, ym - 26, 68, ym + 26], 9, fill=GREEN)
-        icon_wave(d, 24, ym - 16, 36, WHITE)
+        icon_condition(d, 22, ym - 20, 40, condition(today), WHITE)
         words = s["name"].split(" ")
         cut = max(1, len(words) // 2)
         lines = [" ".join(words[:cut]), " ".join(words[cut:])] if len(words) > 1 else [s["name"]]
         for k, line in enumerate(lines):
             d.text((76, ym - 32 + k * 19), line, font=fd("ExtraBold", 18), fill=INK)
-        tag, tcol = rating(today)
-        tw = d.textlength(tag, font=fd("Bold", 12)) + 16
+        cond = condition(today)
+        tag, tcol = cond.upper(), CONDITION_COL[cond]
+        tw = d.textlength(tag, font=fd("ExtraBold", 12)) + 16
         light = tcol in (None, YELLOW)
         d.rounded_rectangle([76, ym + 9, 76 + tw, ym + 27], 5, fill=tcol or WHITE, outline=INK if light else tcol,
                             width=2 if tcol is None else 1)
-        d.text((76 + tw / 2, ym + 18), tag, font=fd("Bold", 12), fill=INK if light else WHITE, anchor="mm")
+        d.text((76 + tw / 2, ym + 18), tag, font=fd("ExtraBold", 12), fill=INK if light else WHITE, anchor="mm")
         d.line([(180, y0 + 10), (180, y1 - 10)], fill=INK, width=2)
         icon_wave(d, 188, ym - 26, 24, BLUE)
         with_ft(d, 216, ym - 33, surf(today), 32)
