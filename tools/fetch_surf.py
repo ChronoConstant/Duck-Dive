@@ -66,9 +66,10 @@ def wind_at(hourly, date, hour):
             "dir_deg": hourly["wind_direction_10m"][i]}
 
 
-def daily(md, hourly, i):
+def daily(md, hourly, wd, i):
     date = md["time"][i]
     return {
+        "weather_code": wd["weather_code"][i] if i < len(wd["weather_code"]) else None,
         "date": date,
         "wave_max_ft": round(md["wave_height_max"][i], 1),
         "period_s": round(md["wave_period_max"][i]),
@@ -81,7 +82,7 @@ def daily(md, hourly, i):
 
 
 def openswells_days(spot_id):
-    """Per-spot daily surf height from OpenSwells: {date: (lo, hi, hi_ft, surf_text)}."""
+    """Per-spot daily surf from OpenSwells: {date: (lo, hi, hi_ft, surf_text, condition, score)}."""
     try:
         d = get_json(f"https://openswells.com/api/spots/{spot_id}", {})
     except Exception:
@@ -92,7 +93,8 @@ def openswells_days(spot_id):
         if not nums:
             continue
         lo, hi = (0, nums[0]) if "<" in day["surf"] else (nums[0], nums[-1])
-        out[day["date"]] = (lo, max(hi, lo + 1), day.get("height_ft", hi), day["surf"])
+        out[day["date"]] = (lo, max(hi, lo + 1), day.get("height_ft", hi), day["surf"],
+                            (day.get("condition") or "").lower(), day.get("score", -1))
     return out
 
 
@@ -109,7 +111,7 @@ def main():
     wind = multi("https://api.open-meteo.com/v1/forecast", "wlat", "wlon", {
         "current": "wind_speed_10m,wind_direction_10m,wind_gusts_10m",
         "hourly": "wind_speed_10m,wind_direction_10m,wind_gusts_10m",
-        "daily": "sunset",
+        "daily": "sunset,weather_code",
         "forecast_days": 7, "wind_speed_unit": "mph",
     })
     tide_cache = {}
@@ -132,7 +134,7 @@ def main():
             "wind": {"mph": round(wc["wind_speed_10m"]), "gust_mph": round(wc["wind_gusts_10m"]),
                      "dir_deg": wc["wind_direction_10m"]},
             "tides": tide_cache[st],
-            "days": [daily(md, w["hourly"], i) for i in range(len(md["time"]))],
+            "days": [daily(md, w["hourly"], w["daily"], i) for i in range(len(md["time"]))],
             "openswells": openswells_days(spot["os"]),
             "hourly_wave_ft": [round(h, 1) if h is not None else None for h in m["hourly"]["wave_height"]],
         })

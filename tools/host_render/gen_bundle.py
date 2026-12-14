@@ -6,8 +6,7 @@ from datetime import datetime
 b = json.load(open(sys.argv[1]))
 FACING = {"Ocean Beach": 263, "Fort Cronkite": 219, "North Beach": 288}   # from the site's coastline lookup
 TIDE = {"Ocean Beach": ("9414290", "SF"), "Fort Cronkite": ("9414290", "SF"), "North Beach": ("9415020", "Pt Reyes")}
-# sample_bundle.json: North Beach reuses saved Palo Marin data, so its numbers are only placeholders
-WEATHER = [2, 3, 61, 0, 1, 45, 95]   # made-up codes so every weather icon gets drawn somewhere
+WEATHER = [2, 3, 61, 0, 1, 45, 95]   # stand-ins, only used if the bundle has no weather_code
 o = ['#include "model.h"', "void fillBundle(Bundle& b, struct tm& now) {", "  memset(&b, 0, sizeof(b));"]
 gen = datetime.fromisoformat(b["generated"])
 o.append(f"  now = {{}}; now.tm_year = {gen.year - 1900}; now.tm_mon = {gen.month - 1}; now.tm_mday = {gen.day};"
@@ -27,9 +26,13 @@ for i, s in enumerate(b["spots"]):
         osd = s.get("openswells", {}).get(d["date"])
         o.append(f'    {{ DayForecast& d = f.days[{k}]; strcpy(d.date, "{d["date"]}"); d.waveMaxFt = {float(d["wave_max_ft"])}f;'
                  f' d.periodS = {d["period_s"]}; d.swellMaxFt = {float(d["swell_max_ft"])}f; d.swellPeriodS = {d["swell_period_s"]};'
-                 f' d.swellDirDeg = {d["swell_dir_deg"]}; d.score = -1; d.weatherCode = {WEATHER[k % len(WEATHER)]};')
+                 f' d.swellDirDeg = {d["swell_dir_deg"]}; d.weatherCode = {d.get("weather_code") if d.get("weather_code") is not None else WEATHER[k % len(WEATHER)]};')
         if osd:
             o.append(f"      d.hasSurf = true; d.surfLo = {osd[0]}; d.surfHi = {osd[1]}; d.surfHiFt = {float(osd[2])}f;")
+            cond, score = (osd[4], osd[5]) if len(osd) > 5 else ("", -1)
+            o.append(f'      strncpy(d.condition, "{cond[:7]}", 7); d.score = {score if score is not None else -1};')
+        else:
+            o.append("      d.score = -1;")
         for j, w in enumerate(d.get("wind_strip") or []):
             if w:
                 o.append(f"      d.hasWind[{j}] = true; d.windMph[{j}] = {w['mph']}; d.windDir[{j}] = {w['dir_deg']};")
