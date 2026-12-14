@@ -199,37 +199,69 @@ def _curl(cx, cy, r0, a0, a1, r1=None, n=16):
              cy + (r0 + (r1 - r0) * i / n) * math.sin(math.radians(a0 + (a1 - a0) * i / n))) for i in range(n + 1)]
 
 
-def icon_condition(d, x, y, s, cond, color):
-    """Line-drawn wave that says how good it is: epic/good = big curl,
-    fair = small curling waves, poor = chop, flat = two still lines."""
-    w = max(2, round(s * 0.09))
-    P = lambda pts: [(x + px * s, y + py * s) for px, py in pts]
-    if cond in ("epic", "good"):
-        face = _bez((0.02, 0.86), (0.34, 0.84), (0.34, 0.14), (0.66, 0.14))
-        lip = _curl(0.66, 0.40, 0.26, -90, 200, r1=0.09)         # lip pitching over into the tube
-        d.line(P(face + lip), fill=color, width=w, joint="curve")
-        d.line(P([(0.02, 0.88), (0.98, 0.88)]), fill=color, width=w)
-        if cond == "epic":   # spray off the lip
-            for dx, dy in ((0.95, 0.12), (0.86, 0.02), (0.99, 0.28)):
-                d.ellipse(P([(dx - 0.045, dy - 0.045), (dx + 0.045, dy + 0.045)]), fill=color)
-    elif cond == "fair":   # a smaller curling wave followed by a low bump
-        face = _bez((0.0, 0.84), (0.24, 0.83), (0.26, 0.36), (0.50, 0.36))
-        lip = _curl(0.50, 0.55, 0.19, -90, 190, r1=0.08)
-        d.line(P(face + lip), fill=color, width=w, joint="curve")
-        bump = _bez((0.56, 0.84), (0.70, 0.84), (0.74, 0.64), (0.84, 0.64)) \
-            + _bez((0.84, 0.64), (0.92, 0.64), (0.94, 0.84), (1.0, 0.84))
-        d.line(P([(0.0, 0.86), (0.56, 0.86)]), fill=color, width=w)
-        d.line(P(bump), fill=color, width=w, joint="curve")
-    elif cond == "poor":
+WAVE_PATHS = {
+    # Unit-square strokes in the style of the "Option A" sheet. Each path is a
+    # chain of cubic Bezier segments: [start, (c1, c2, end), (c1, c2, end), ...].
+    "good": [
+        [(0.03, 0.84), ((0.32, 0.84), (0.34, 0.14), (0.64, 0.14)),     # back of the wave up to the crest
+                       ((0.86, 0.14), (0.97, 0.34), (0.86, 0.50)),     # lip throwing forward
+                       ((0.78, 0.61), (0.62, 0.56), (0.65, 0.42))],    # curling back into the tube
+        [(0.03, 0.86), ((0.35, 0.86), (0.65, 0.86), (0.97, 0.86))],   # the water it breaks onto
+    ],
+    "fair": [
+        [(0.02, 0.74), ((0.16, 0.74), (0.20, 0.38), (0.38, 0.38)),
+                       ((0.52, 0.38), (0.58, 0.52), (0.50, 0.62)),
+                       ((0.44, 0.68), (0.36, 0.62), (0.40, 0.54))],
+        [(0.40, 0.76), ((0.54, 0.76), (0.58, 0.52), (0.72, 0.52)),
+                       ((0.84, 0.52), (0.88, 0.62), (0.82, 0.70)),
+                       ((0.78, 0.74), (0.72, 0.70), (0.75, 0.64))],
+        [(0.80, 0.76), ((0.88, 0.76), (0.92, 0.76), (0.98, 0.76))],
+    ],
+    "poor": [
+        [(0.02, 0.70), ((0.10, 0.70), (0.12, 0.48), (0.22, 0.48)),
+                       ((0.30, 0.48), (0.32, 0.62), (0.27, 0.64)),
+                       ((0.33, 0.72), (0.38, 0.70), (0.40, 0.68)),
+                       ((0.46, 0.66), (0.47, 0.48), (0.56, 0.48)),
+                       ((0.64, 0.48), (0.66, 0.62), (0.61, 0.64)),
+                       ((0.67, 0.72), (0.72, 0.70), (0.74, 0.68)),
+                       ((0.80, 0.66), (0.81, 0.48), (0.89, 0.48)),
+                       ((0.96, 0.48), (0.98, 0.60), (0.94, 0.64))],
+    ],
+    "flat": [
+        [(0.08, 0.46), ((0.36, 0.46), (0.64, 0.46), (0.92, 0.46))],
+        [(0.08, 0.66), ((0.36, 0.66), (0.64, 0.66), (0.92, 0.66))],
+    ],
+}
+WAVE_PATHS["epic"] = WAVE_PATHS["good"]
+
+
+def icon_condition(d, x, y, s, cond, color, weight=0.085):
+    """Condition wave, drawn 8x larger with round strokes and scaled down,
+    then thresholded so it stays crisp in a single panel colour."""
+    k = 8
+    S = int(s * k)
+    m = Image.new("L", (S, S), 0)
+    md = ImageDraw.Draw(m)
+    r = weight * S / 2
+
+    def dot(px, py):
+        md.ellipse([px - r, py - r, px + r, py + r], fill=255)
+
+    for path in WAVE_PATHS[cond]:
+        p0 = path[0]
         pts = []
-        for k in range(3):   # three small choppy humps with a flick
-            x0 = 0.04 + k * 0.31
-            pts += _bez((x0, 0.70), (x0 + 0.06, 0.70), (x0 + 0.08, 0.44), (x0 + 0.18, 0.46)) \
-                + _bez((x0 + 0.18, 0.46), (x0 + 0.26, 0.48), (x0 + 0.24, 0.62), (x0 + 0.31, 0.70))
-        d.line(P(pts), fill=color, width=w, joint="curve")
-    else:  # flat
-        d.line(P([(0.08, 0.48), (0.92, 0.48)]), fill=color, width=w)
-        d.line(P([(0.08, 0.66), (0.92, 0.66)]), fill=color, width=w)
+        for c1, c2, p3 in path[1:]:
+            pts += _bez(p0, c1, c2, p3, n=40)
+            p0 = p3
+        pts = [(px * S, py * S) for px, py in pts]
+        md.line(pts, fill=255, width=int(2 * r))
+        for px, py in pts:
+            dot(px, py)
+    if cond == "epic":                     # spray off the lip
+        for sx, sy, sr in ((0.90, 0.10, 0.055), (0.80, 0.02, 0.045), (0.98, 0.24, 0.04)):
+            md.ellipse([(sx - sr) * S, (sy - sr) * S, (sx + sr) * S, (sy + sr) * S], fill=255)
+    m = m.resize((s, s), Image.LANCZOS).point(lambda v: 255 if v >= 110 else 0)
+    d._image.paste(Image.new("RGB", (s, s), color), (int(x), int(y)), m)
 
 
 def icon_wind(d, x, y, s, color):
@@ -360,7 +392,7 @@ def overview(b, now, sunset, out):
         card(d, [8, y0, 792, y1])
         today = s["shown"][0]
         d.rounded_rectangle([16, ym - 26, 68, ym + 26], 9, fill=GREEN)
-        icon_condition(d, 22, ym - 20, 40, condition(today), WHITE)
+        icon_condition(d, 20, ym - 22, 44, condition(today), WHITE)
         words = s["name"].split(" ")
         cut = max(1, len(words) // 2)
         lines = [" ".join(words[:cut]), " ".join(words[cut:])] if len(words) > 1 else [s["name"]]
