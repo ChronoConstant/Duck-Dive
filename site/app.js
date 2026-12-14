@@ -4,7 +4,22 @@ const MAX_SPOTS = 3;
 const COMPASS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split(" ");
 
 const $ = (s) => document.querySelector(s);
-const state = { device: JSON.parse(localStorage.getItem("duckdive.device") || "null"), spots: [], allSpots: [] };
+// Demo mode (?demo, or pairing code SURF-0000): walk through setup without a display.
+// Pairing and saving are simulated in this browser tab only; nothing reaches the backend.
+const DEMO_CODE = "0000";
+const DEMO_DEVICE = { device_id: "DEMO", owner_key: "demo", demo: true };
+const demoParam = new URLSearchParams(location.search).has("demo");
+const state = {
+  device: demoParam ? null : JSON.parse(localStorage.getItem("duckdive.device") || "null"),
+  spots: [], allSpots: [], demo: demoParam,
+};
+
+function enterDemo() {
+  state.demo = true;
+  document.body.classList.add("demo");
+  $("#demo-banner").hidden = false;
+}
+if (state.demo) enterDemo();
 
 // ---------- steps ----------
 function show(id) {
@@ -26,6 +41,10 @@ document.querySelectorAll("input[name=model]").forEach((r) =>
 
 // ---------- api ----------
 async function api(path, opts = {}) {
+  if (state.demo) {
+    const fake = demoApi(path, opts);
+    if (fake) return fake;
+  }
   const headers = { "Content-Type": "application/json" };
   if (state.device) headers.Authorization = `Bearer ${state.device.owner_key}`;
   const r = await fetch(API + path, { ...opts, headers });
@@ -34,15 +53,30 @@ async function api(path, opts = {}) {
   return body;
 }
 
+// Simulated owner/device endpoints for demo mode; lookups (/spots, /tide-station) stay real.
+function demoApi(path, opts) {
+  const key = "duckdive.demo.spots";
+  if (path === "/pair") return { ...DEMO_DEVICE };
+  if (path.startsWith("/devices/")) {
+    if ((opts.method || "GET") === "PUT") {
+      sessionStorage.setItem(key, JSON.stringify(JSON.parse(opts.body).spots));
+      return { ok: true };
+    }
+    return { device_id: DEMO_DEVICE.device_id, spots: JSON.parse(sessionStorage.getItem(key) || "null") };
+  }
+  return null;
+}
+
 // ---------- pairing ----------
 $("#pair-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const msg = $("#pair-msg");
   msg.className = "msg"; msg.textContent = "Pairing...";
   try {
+    if ($("#pair-code").value.replace(/\D/g, "") === DEMO_CODE) enterDemo();
     const res = await api("/pair", { method: "POST", body: JSON.stringify({ code: $("#pair-code").value }) });
     state.device = res;
-    localStorage.setItem("duckdive.device", JSON.stringify(res));
+    if (!state.demo) localStorage.setItem("duckdive.device", JSON.stringify(res));
     msg.className = "msg ok"; msg.textContent = "Paired!";
     show("step-spots");
   } catch (err) {
@@ -164,7 +198,9 @@ $("#save").addEventListener("click", async () => {
   try {
     await api(`/devices/${state.device.device_id}/spots`, { method: "PUT", body: JSON.stringify({ spots: state.spots }) });
     msg.className = "msg ok";
-    msg.textContent = "Saved! Your display picks this up on its next refresh. Press its left button to update now.";
+    msg.textContent = state.demo
+      ? "Saved (demo). With a real display, it would pick these spots up on its next refresh."
+      : "Saved! Your display picks this up on its next refresh. Press its left button to update now.";
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
   }
