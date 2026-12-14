@@ -10,7 +10,7 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
   Screens in `screens/`. Pages turn with the left/right buttons.
 - **Data:** OpenSwells surf heights per spot; Open-Meteo for swell shape, wind,
   water temp, sunset; NOAA tides. See README for the table.
-- **Firmware v0.3.1:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
+- **Firmware v0.3.2:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
   settings pulled from the backend, battery warnings, forecast saved to flash so
   page turns need no Wi-Fi, ratings and weather codes. Compiles for both models;
   installer images in `site/firmware/`. Screens are checked with `tools/host_render`.
@@ -32,7 +32,7 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
 
 ## Decisions worth remembering
 - Surf heights come from OpenSwells, not our own model (no multipliers).
-- Spots must come from the OpenSwells directory; Palo Marin uses "RCA".
+- Spots must come from the OpenSwells directory. Defaults: Ocean Beach, Fort Cronkite, North Beach (Pt Reyes).
 - Site and API share one host; the address is built into the firmware, so changing
   it means re-flashing displays.
 - Wi-Fi setup is on the device (hotspot + QR), not through the browser installer.

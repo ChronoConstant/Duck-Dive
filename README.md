@@ -64,7 +64,7 @@ Open-Meteo's free tier is for non-commercial use.
 - A scheduled refresh goes back to the overview page.
 - The last forecast is saved on the device, so pages still work offline.
 - Settings (Wi-Fi, spots) live on the device and keep working if the backend is down.
-- Built-in default spots: Ocean Beach, Palo Marin (OpenSwells "RCA"), Rodeo Beach.
+- Built-in default spots: Ocean Beach, Fort Cronkite (Rodeo Beach), Point Reyes North Beach.
 - Schedule, battery thresholds and addresses: `firmware/include/config.h`.
 
 ## Previewing screen changes

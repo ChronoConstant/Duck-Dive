@@ -22,8 +22,8 @@ TZ = "America/Los_Angeles"
 SPOTS = [
     # name, marine lat/lon, wind lat/lon (on the beach), NOAA tide station
     {"name": "Ocean Beach", "os": "ocean-beach-usa-california-sf-marin", "lat": 37.755, "lon": -122.52, "wlat": 37.755, "wlon": -122.51, "tide": "9414290"},  # San Francisco
-    {"name": "Palo Marin", "os": "rca", "lat": 37.8954, "lon": -122.7005, "wlat": 37.8954, "wlon": -122.7005, "tide": "9414958"},    # Bolinas Lagoon
-    {"name": "Rodeo Beach", "os": "fort-cronkite-rodeo-beach", "lat": 37.83, "lon": -122.545, "wlat": 37.83, "wlon": -122.54, "tide": "9414290"},  # San Francisco
+    {"name": "Fort Cronkite", "os": "fort-cronkite-rodeo-beach", "lat": 37.83, "lon": -122.545, "wlat": 37.83, "wlon": -122.54, "tide": "9414290"},  # San Francisco
+    {"name": "North Beach", "os": "north-beach-pt-reyes", "lat": 38.078, "lon": -122.9754, "wlat": 38.078, "wlon": -122.98, "tide": "9415020"},  # Point Reyes
 ]
 
 

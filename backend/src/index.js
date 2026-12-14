@@ -201,9 +201,14 @@ async function facingLookup(url, env, ctx) {
         },
         body: query,
       });
-      const body = r.ok ? await r.json().catch(() => null) : null;
+      const text = r.ok ? await r.text() : "";
+      let body = null;
+      try { body = JSON.parse(text); } catch {}
       if (body && !body.remark) { data = body; break; }
-      tried.push(`${new URL(endpoint).host} ${r.status}${body?.remark ? " timeout" : ""}`);
+      // Say what came back, so a busy or odd server is easy to tell apart.
+      const why = body?.remark ? `: ${body.remark.slice(0, 80)}`
+        : r.ok ? ` not JSON (${r.headers.get("content-type") || "?"}): ${text.replace(/\s+/g, " ").slice(0, 80)}` : "";
+      tried.push(`${new URL(endpoint).host} ${r.status}${why}`);
     } catch (e) {
       tried.push(`${new URL(endpoint).host} ${e.message}`);
     }

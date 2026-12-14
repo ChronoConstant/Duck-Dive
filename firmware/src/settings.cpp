@@ -6,14 +6,13 @@
 Settings settings;
 
 // Built-in spots used until the website sends others (the gift's preset).
-// Palo Marin has no OpenSwells entry; RCA (Bolinas side) stands in for it.
 static const char* DEFAULT_SPOTS = R"json([
   {"name":"Ocean Beach","openswells_id":"ocean-beach-usa-california-sf-marin","lat":37.7535,"lon":-122.5119,
    "facing":263,"tide_station":"9414290","tide_name":"SF"},
-  {"name":"Palo Marin","openswells_id":"rca","lat":37.8954,"lon":-122.7005,
-   "facing":200,"tide_station":"9414958","tide_name":"Bolinas"},
-  {"name":"Rodeo Beach","openswells_id":"fort-cronkite-rodeo-beach","lat":37.8309,"lon":-122.5397,
-   "facing":219,"tide_station":"9414290","tide_name":"SF"}
+  {"name":"Fort Cronkite","openswells_id":"fort-cronkite-rodeo-beach","lat":37.8309,"lon":-122.5397,
+   "facing":219,"tide_station":"9414290","tide_name":"SF"},
+  {"name":"North Beach","openswells_id":"north-beach-pt-reyes","lat":38.0780,"lon":-122.9754,
+   "facing":288,"tide_station":"9415020","tide_name":"Pt Reyes"}
 ])json";
 
 bool spotsFromJson(const char* json) {

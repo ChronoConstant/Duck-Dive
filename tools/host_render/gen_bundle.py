@@ -4,8 +4,9 @@ import json, sys
 from datetime import datetime
 
 b = json.load(open(sys.argv[1]))
-FACING = {"Ocean Beach": 263, "Palo Marin": 200, "Rodeo Beach": 219}   # from the site's coastline lookup
-TIDE = {"Ocean Beach": ("9414290", "SF"), "Palo Marin": ("9414958", "Bolinas"), "Rodeo Beach": ("9414290", "SF")}
+FACING = {"Ocean Beach": 263, "Fort Cronkite": 219, "North Beach": 288}   # from the site's coastline lookup
+TIDE = {"Ocean Beach": ("9414290", "SF"), "Fort Cronkite": ("9414290", "SF"), "North Beach": ("9415020", "Pt Reyes")}
+# sample_bundle.json: North Beach reuses saved Palo Marin data, so its numbers are only placeholders
 WEATHER = [2, 3, 61, 0, 1, 45, 95]   # made-up codes so every weather icon gets drawn somewhere
 o = ['#include "model.h"', "void fillBundle(Bundle& b, struct tm& now) {", "  memset(&b, 0, sizeof(b));"]
 gen = datetime.fromisoformat(b["generated"])
