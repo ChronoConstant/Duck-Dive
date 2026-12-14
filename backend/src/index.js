@@ -187,14 +187,28 @@ async function facingLookup(url, env, ctx) {
   const key = `facing:${lat.toFixed(4)},${lon.toFixed(4)}`;
   const hit = await env.KV.get(key, "json");
   if (hit) return json(hit);
-  const r = await fetch(OVERPASS, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "duck-dive/0.3" },
-    body: "data=" + encodeURIComponent(overpassQuery(lat.toFixed(5), lon.toFixed(5))),
-  });
-  if (!r.ok) throw new HttpError(502, "coastline lookup unavailable");
-  const data = await r.json();
-  if (data.remark) throw new HttpError(502, "coastline lookup timed out"); // don't cache
+  const query = "data=" + encodeURIComponent(overpassQuery(lat.toFixed(5), lon.toFixed(5)));
+  const tried = [];
+  let data = null;
+  for (const endpoint of OVERPASS) {
+    try {
+      const r = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          Accept: "application/json",
+          "User-Agent": "Duck-Dive/0.3 (surf display setup; +https://duckdive.andromedaarchive.net)",
+        },
+        body: query,
+      });
+      const body = r.ok ? await r.json().catch(() => null) : null;
+      if (body && !body.remark) { data = body; break; }
+      tried.push(`${new URL(endpoint).host} ${r.status}${body?.remark ? " timeout" : ""}`);
+    } catch (e) {
+      tried.push(`${new URL(endpoint).host} ${e.message}`);
+    }
+  }
+  if (!data) throw new HttpError(502, `coastline lookup unavailable (${tried.join("; ")})`);
   const ways = (data.elements || []).filter((e) => e.geometry).map((e) => e.geometry);
   const result = facingFromCoastline(lat, lon, ways) || { facing: null };
   ctx.waitUntil(env.KV.put(key, JSON.stringify(result), { expirationTtl: 90 * 86400 }));

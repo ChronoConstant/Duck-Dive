@@ -6,7 +6,12 @@
 // normals of all segments within SMOOTH_M of it (weighted by length), which
 // irons out rocks and small kinks and gives the direction the beach faces.
 
-export const OVERPASS = "https://overpass-api.de/api/interpreter";
+// Public Overpass servers, tried in order.
+export const OVERPASS = [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+];
 const SEARCH_M = 3000;  // look for coastline this far from the spot
 const SMOOTH_M = 400;   // average the shore over this radius
 
