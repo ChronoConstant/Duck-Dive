@@ -130,7 +130,7 @@ def dither(d, box, c1, c2, frac, radius=0):
             d.point((x, y), fill=mix(c1, c2, frac, x, y))
 
 
-def PINK(d, box): dither(d, box, RED, WHITE, 0.62, radius=6)   # red dithered into white
+def PINK(d, box): d.rounded_rectangle([int(v) for v in box], 6, outline=RED, width=3)   # best day: red border
 
 
 def card(d, box, r=10, w=2):
