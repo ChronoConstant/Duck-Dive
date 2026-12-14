@@ -7,7 +7,10 @@
 #define EPD_DC_PIN    11
 #define EPD_RES_PIN   12
 #define EPD_BUSY_PIN  13
-#define BUTTON_KEY0   3    // active low; wakes the device for a manual refresh
+// Buttons on top of the case, all active low with hardware pull-ups.
+#define BUTTON_RIGHT  3    // KEY0 (green): next page
+#define BUTTON_MIDDLE 4    // KEY1: refresh now; hold for Wi-Fi setup
+#define BUTTON_LEFT   5    // KEY2: previous page
 #define LED_PIN       6    // inverted logic
 #define BATTERY_ADC_PIN    1
 #define BATTERY_ENABLE_PIN 21
@@ -19,6 +22,7 @@
 #define REFRESH_MINUTES  120   // daytime refresh interval
 #define RETRY_MINUTES    15    // after a failed fetch
 #define WIFI_TIMEOUT_MS  15000
+#define CACHE_MAX_HOURS  12    // page turns reuse the saved forecast up to this age
 
 // ---- Battery ----
 #define BATTERY_LOW_V    3.45f  // show warning icon
@@ -27,7 +31,7 @@
 // ---- Setup hotspot ----
 #define AP_PREFIX          "Duck-Dive-"   // + last 4 hex digits of the MAC
 #define PORTAL_TIMEOUT_MS  (10UL * 60 * 1000)  // give up and sleep after 10 minutes
-#define SETUP_HOLD_MS      3000           // hold KEY0 this long on wake to re-run setup
+#define SETUP_HOLD_MS      3000           // hold the middle button this long to re-run setup
 #define WIFI_FAILS_FOR_SETUP 3            // consecutive failed connects before showing setup
 
 // ---- Companion website / backend ----

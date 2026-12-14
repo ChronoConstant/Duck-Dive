@@ -1,4 +1,10 @@
-// Duck-Dive surf forecast display: wake, fetch, draw, deep sleep.
+// Duck-Dive surf forecast display: wake, fetch (or reuse the saved forecast),
+// draw a page, deep sleep.
+//
+// Pages: 0 = overview, 1..N = one detail page per spot.
+// Buttons: left = previous page, right = next page (no Wi-Fi, reuses the saved
+// forecast), middle = refresh now, hold middle 3 s = Wi-Fi setup.
+// A scheduled refresh always returns to the overview.
 #include <Arduino.h>
 #include <WiFi.h>
 #include <time.h>
@@ -12,7 +18,12 @@
 
 RTC_DATA_ATTR static bool emptyScreenShown = false;
 RTC_DATA_ATTR static int wifiFails = 0;
+RTC_DATA_ATTR static int page = 0;
+RTC_DATA_ATTR static time_t nextRefresh = 0;    // epoch of the next scheduled refresh
+RTC_DATA_ATTR static char pairCodeRtc[16] = ""; // shown on the overview until paired
 static Bundle bundle;  // keep off the stack
+
+static const uint64_t BUTTON_MASK = (1ULL << BUTTON_LEFT) | (1ULL << BUTTON_MIDDLE) | (1ULL << BUTTON_RIGHT);
 
 static float readBatteryV() {
   pinMode(BATTERY_ENABLE_PIN, OUTPUT);
@@ -41,7 +52,7 @@ static bool syncTime(struct tm& now) {
 }
 
 // Seconds until the next refresh: every REFRESH_MINUTES in the day window,
-// plus one just after sunset so "Today" rolls over, nothing overnight.
+// plus one just after sunset so "today" rolls over, nothing overnight.
 static uint64_t secondsUntilNext(const struct tm& now, bool ok, int sunsetMin) {
   int nowMin = now.tm_hour * 60 + now.tm_min;
   int next = nowMin + (ok ? REFRESH_MINUTES : RETRY_MINUTES);
@@ -55,20 +66,37 @@ static void sleepFor(uint64_t seconds) {
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   displaySleep();
+  if (seconds) nextRefresh = time(nullptr) + (time_t)seconds;
   Serial.printf("Sleeping %llu s\n", seconds);
   Serial.flush();
-  esp_sleep_enable_ext0_wakeup((gpio_num_t)BUTTON_KEY0, 0);  // KEY0 = refresh now / hold for setup
+  esp_sleep_enable_ext1_wakeup(BUTTON_MASK, ESP_EXT1_WAKEUP_ANY_LOW);  // any button
   if (seconds) esp_sleep_enable_timer_wakeup(seconds * 1000000ULL);
   esp_deep_sleep_start();
 }
 
-static bool buttonHeld(uint32_t ms) {
+// Sleep until the refresh that was already scheduled (after a page turn).
+static void sleepUntilScheduled() {
+  time_t t = time(nullptr);
+  sleepFor(nextRefresh > t + 30 ? (uint64_t)(nextRefresh - t) : 30);
+}
+
+static bool buttonHeld(int pin, uint32_t ms) {
   uint32_t t0 = millis();
-  while (digitalRead(BUTTON_KEY0) == LOW) {
+  while (digitalRead(pin) == LOW) {
     if (millis() - t0 >= ms) return true;
     delay(20);
   }
   return false;
+}
+
+// Which button woke us, or -1 for the timer / power-on.
+static int wakeButton() {
+  if (esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_EXT1) return -1;
+  uint64_t st = esp_sleep_get_ext1_wakeup_status();
+  if (st & (1ULL << BUTTON_LEFT)) return BUTTON_LEFT;
+  if (st & (1ULL << BUTTON_RIGHT)) return BUTTON_RIGHT;
+  if (st & (1ULL << BUTTON_MIDDLE)) return BUTTON_MIDDLE;
+  return -1;
 }
 
 static void runSetup() {
@@ -80,15 +108,31 @@ static void runSetup() {
     renderMessage("All set!", "Fetching your surf forecast...");
     ESP.restart();
   }
-  renderMessage("Setup paused", "Hold the left button for 3 seconds to try again.");
+  renderMessage("Setup paused", "Hold the middle button for 3 seconds to try again.");
   sleepFor(0);
+}
+
+static int numPages() { return 1 + max(1, bundle.numSpots); }
+
+// Page turn: redraw from the saved forecast without touching Wi-Fi.
+static bool turnPage(int step, float batteryV) {
+  struct tm now = {};
+  if (!getLocalTime(&now, 100) || !loadBundle(bundle)) return false;
+  if (time(nullptr) - bundle.fetched > CACHE_MAX_HOURS * 3600L) return false;
+  page = (page + step + numPages()) % numPages();
+  renderPage(bundle, page, now, batteryV, String(pairCodeRtc));
+  return true;
 }
 
 void setup() {
   Serial.begin(115200);
   pinMode(LED_PIN, OUTPUT);
   digitalWrite(LED_PIN, HIGH);  // off (inverted)
-  pinMode(BUTTON_KEY0, INPUT_PULLUP);
+  pinMode(BUTTON_LEFT, INPUT_PULLUP);
+  pinMode(BUTTON_MIDDLE, INPUT_PULLUP);
+  pinMode(BUTTON_RIGHT, INPUT_PULLUP);
+  setenv("TZ", TZ_INFO, 1);  // the RTC keeps time through deep sleep; this makes it local
+  tzset();
 
   float batteryV = readBatteryV();
   Serial.printf("Battery %.2f V\n", batteryV);
@@ -97,32 +141,40 @@ void setup() {
 
   if (batteryV < BATTERY_EMPTY_V) {
     if (!emptyScreenShown) {
-      renderMessage("Charge me", "Battery is empty. Plug in USB-C, then press the left button.");
+      renderMessage("Charge me", "Battery is empty. Plug in USB-C, then press any button.");
       emptyScreenShown = true;
     }
-    sleepFor(0);  // wake only on button
+    sleepFor(0);  // wake only on a button
   }
   emptyScreenShown = false;
 
-  bool woke = esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0;
-  if (settings.ssid[0] == 0 || (woke && buttonHeld(SETUP_HOLD_MS))) runSetup();
+  int button = wakeButton();
+  if (settings.ssid[0] == 0 || (button == BUTTON_MIDDLE && buttonHeld(BUTTON_MIDDLE, SETUP_HOLD_MS))) runSetup();
+
+  if (button == BUTTON_LEFT || button == BUTTON_RIGHT) {
+    if (turnPage(button == BUTTON_RIGHT ? 1 : -1, batteryV)) sleepUntilScheduled();
+    // no usable saved forecast: fall through and fetch a fresh one
+  }
+  if (button < 0) page = 0;  // scheduled refresh or power-on: back to the overview
 
   struct tm now = {};
   bool online = connectWiFi();
   if (!online) {
     wifiFails++;
     if (wifiFails >= WIFI_FAILS_FOR_SETUP) {
-      renderMessage("Can't reach Wi-Fi", "Hold the left button for 3 seconds to change networks.");
+      renderMessage("Can't reach Wi-Fi", "Hold the middle button for 3 seconds to change networks.");
       wifiFails = 0;
     }
   } else {
     wifiFails = 0;
   }
   String pairCode;
-  if (online) syncWithBackend(pairCode);  // best effort: saved settings still work offline
+  if (online && syncWithBackend(pairCode)) strlcpy(pairCodeRtc, pairCode.c_str(), sizeof(pairCodeRtc));
   bool ok = online && syncTime(now) && fetchBundle(bundle, now);
   if (ok) {
-    renderForecast(bundle, now, batteryV, pairCode);
+    saveBundle(bundle);
+    if (page >= numPages()) page = 0;
+    renderPage(bundle, page, now, batteryV, String(pairCodeRtc));
   } else if (!getLocalTime(&now, 100)) {
     sleepFor(RETRY_MINUTES * 60);  // no clock yet: just retry soon
   }
