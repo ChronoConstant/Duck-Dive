@@ -251,4 +251,6 @@ $("#save").addEventListener("click", async () => {
 });
 
 // Returning visitors who already paired go straight to their spots.
-show(state.device ? "step-spots" : "step-install");
+// The printed setup card's QR code links to /#setup: the display came with the software
+// already installed, so start at the Wi-Fi step.
+show(state.device ? "step-spots" : location.hash === "#setup" ? "step-wifi" : "step-install");
