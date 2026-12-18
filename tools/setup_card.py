@@ -135,7 +135,7 @@ def front():
 def button_diagram(d, x, y, w):
     # Top edge of the display, seen from the front, with its three buttons.
     d.rounded_rectangle([x, y + 40, x + w, y + 110], radius=20, fill=WHITE, outline=INK, width=5)
-    labels = [("Left", "Previous page", INK), ("Middle", "Refresh now", INK), ("Right", "Next page", GREEN)]
+    labels = [("Left", "Previous page", INK), ("Middle", "Next page", INK), ("Right", "Refresh now", GREEN)]
     bx = [x + w * 0.2, x + w * 0.5, x + w * 0.8]
     for (name, what, col), cx in zip(labels, bx):
         cx = int(cx)
@@ -153,12 +153,13 @@ def back():
     y = top + 50
     d.text((80, y), "The buttons on top", font=F_H, fill=BLUE)
     y = button_diagram(d, 160, y + 70, W - 320)
-    d.text((W // 2, y + 40), "Hold the middle button for 3 seconds to set up Wi-Fi again.",
+    d.text((W // 2, y + 40), "Hold the right button for 3 seconds to set up Wi-Fi again.",
            font=F_BODY, fill=INK, anchor="mm")
 
     y += 130
     tips = [
         "It updates every 2 hours from 5am to 9pm, and once after sunset.",
+        "The screen takes about 15 seconds to change, so give it a moment.",
         "Today's forecast stays up until sunset, then it switches to tomorrow.",
         "When the screen says \"Charge me\", plug in the USB-C cable.",
         f"Change your spots any time at {SITE}",
