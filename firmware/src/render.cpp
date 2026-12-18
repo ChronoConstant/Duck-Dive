@@ -411,12 +411,14 @@ static void header(int waterF, time_t fetched, int pg, int pages, float batteryV
     if (k == pg) display.fillCircle(cx, 17, 5, WHITE);
     else { display.drawCircle(cx, 17, 4, WHITE); display.drawCircle(cx, 17, 3, WHITE); }
   }
-  if (batteryV < BATTERY_LOW_V) {  // low battery: small battery outline left of the page dots
-    int bx = dotsX - 44;
-    display.drawRect(bx, 11, 24, 13, WHITE);
-    display.fillRect(bx + 24, 15, 3, 5, WHITE);
-    display.fillRect(bx + 3, 14, 4, 7, COLOR ? RED : WHITE);
-  }
+  // Battery, always shown left of the page dots: 4 bars, one red bar when low.
+  int bars = batteryV >= 3.95f ? 4 : batteryV >= 3.80f ? 3 : batteryV >= 3.65f ? 2 : batteryV >= BATTERY_LOW_V ? 1 : 0;
+  int bx = dotsX - 46;
+  display.drawRect(bx, 10, 28, 15, WHITE);
+  display.drawRect(bx + 1, 11, 26, 13, WHITE);
+  display.fillRect(bx + 28, 14, 3, 7, WHITE);
+  for (int k = 0; k < bars; k++) display.fillRect(bx + 4 + k * 6, 14, 4, 7, WHITE);
+  if (bars == 0) display.fillRect(bx + 4, 14, 4, 7, COLOR ? RED : WHITE);
 }
 
 static void chip(int x0, int y0, int x1, int y1, const char* s, bool hot) {
