@@ -553,6 +553,10 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
 
   // tide card (first spot's station)
   const int ty0 = 343, ty1 = 468;
+  // The tide table gets wider columns than the spot rows (the curve gives up
+  // the room) so four bold times and heights fit per day.
+  const int TTX = 330;
+  const float tcw = (786 - TTX) / (float)NDAYS;
   card(8, ty0, 792, ty1);
   const TideTable& tt = b.tides[0];
   iconTide(18, ty0 + 8, 24, BLUE);
@@ -573,7 +577,7 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
     snprintf(buf, sizeof(buf), "H %.1f ft - L %.1f ft", hiFt, loFt);
     text(48, ty0 + 28, buf, F_SB11);
     // tide curve: cosine between NOAA highs and lows, filled blue
-    const int gx0 = 50, gx1 = 386, gy0 = ty0 + 50, gy1 = ty1 - 18;
+    const int gx0 = 50, gx1 = TTX - 18, gy0 = ty0 + 50, gy1 = ty1 - 18;
     float vlo = floorf(loFt) - 1, vhi = ceilf(hiFt) + 1;
     for (int v = (int)vlo + 1; v < (int)vhi; v += 2) {
       float yy = gy1 - (gy1 - gy0) * (v - vlo) / (vhi - vlo);
@@ -608,11 +612,21 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
       text(gx0 + (gx1 - gx0) * (i + 0.5f) / NDAYS, gy1 + 3, nm, F_B11, INK, C);
     }
   }
-  thickLine(TX - 4, ty0 + 10, TX - 4, ty1 - 10, 2, INK);
+  // Extra-bold reads best on the panel. If any day's longest pair (like
+  // "12:53p -0.3") wouldn't fit its column, use the smaller font for all of them.
+  bool xbFits = true;
+  for (int e = 0; e < tt.count; e++) {
+    char t[12], h[8];
+    hm(tt.events[e], t, sizeof(t));
+    snprintf(h, sizeof(h), "%.1f", tt.events[e].ft);
+    if (15 + advance(t, F_XB12) + 4 + advance(h, F_XB12) > tcw - 7) xbFits = false;
+  }
+  const Font& tideFont = xbFits ? F_XB12 : F_B11;
+  thickLine(TTX - 4, ty0 + 10, TTX - 4, ty1 - 10, 2, INK);
   for (int i = 0; i < NDAYS && start + i < b.spots[0].numDays; i++) {
     const char* date = b.spots[0].days[start + i].date;
-    float x0 = TX + i * cw, cx = x0 + cw / 2;
-    if (i == hot) bestBorder(x0 + 2, ty0 + 5, x0 + cw - 2, ty1 - 5);
+    float x0 = TTX + i * tcw, cx = x0 + tcw / 2;
+    if (i == hot) bestBorder(x0 + 2, ty0 + 5, x0 + tcw - 2, ty1 - 5);
     else if (i && i - 1 != hot) display.drawFastVLine(x0, ty0 + 14, (ty1 - 14) - (ty0 + 14), INK);
     char nm[12];
     dayName(date, nm, sizeof(nm));
@@ -625,14 +639,16 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
       bool low = ev.type == 'L';
       uint16_t c = low ? RED : INK;
       int yy = ty0 + 34 + k * 23;            // row top
-      int mx = x0 + 10, my = yy + 5;
+      int mx = x0 + 10, my = yy + 6;
       if (low) display.fillTriangle(mx - 4, my - 3, mx + 4, my - 3, mx, my + 3, c);
       else     display.fillTriangle(mx - 4, my + 3, mx + 4, my + 3, mx, my - 3, c);
       char t[12], h[8];
       hm(ev, t, sizeof(t));
-      text(x0 + 17, yy + 1, t, F_B11, c);
       snprintf(h, sizeof(h), "%.1f", ev.ft);
-      text(x0 + cw - 6, yy + 1, h, F_SB11, c, R);
+      const int tx = x0 + 15, hx = x0 + tcw - 7;
+      const Font& f = tideFont;
+      text(tx, yy, t, f, c);
+      text(hx, yy, h, f, c, R);
       k++;
     }
   }
@@ -976,7 +992,7 @@ void renderSetup(const String& apName) {
     text(x, 290, "3. Pick your home Wi-Fi", F_XB18);
     text(x, 316, "and type its password.", F_SB14);
     text(x, 386, "Setup waits 10 minutes. To start again,", F_SB14);
-    text(x, 408, "hold the middle button for 3 seconds.", F_SB14);
+    text(x, 408, "hold the green button for 3 seconds.", F_SB14);
   } while (display.nextPage());
 }
 

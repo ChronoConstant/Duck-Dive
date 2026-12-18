@@ -2,8 +2,9 @@
 // draw a page, deep sleep.
 //
 // Pages: 0 = overview, 1..N = one detail page per spot.
-// Buttons: left = previous page, right = next page (no Wi-Fi, reuses the saved
-// forecast), middle = refresh now, hold middle 3 s = Wi-Fi setup.
+// Buttons: left = previous page, middle = next page (no Wi-Fi, reuses the saved
+// forecast), right (green) = refresh now, hold right 3 s = Wi-Fi setup.
+// (BUTTON_REFRESH / BUTTON_NEXT in config.h follow the case labels.)
 // A scheduled refresh always returns to the overview.
 #include <Arduino.h>
 #include <WiFi.h>
@@ -108,7 +109,7 @@ static void runSetup() {
     renderMessage("All set!", "Fetching your surf forecast...");
     ESP.restart();
   }
-  renderMessage("Setup paused", "Hold the middle button for 3 seconds to try again.");
+  renderMessage("Setup paused", "Hold the green button for 3 seconds to try again.");
   sleepFor(0);
 }
 
@@ -149,10 +150,10 @@ void setup() {
   emptyScreenShown = false;
 
   int button = wakeButton();
-  if (settings.ssid[0] == 0 || (button == BUTTON_MIDDLE && buttonHeld(BUTTON_MIDDLE, SETUP_HOLD_MS))) runSetup();
+  if (settings.ssid[0] == 0 || (button == BUTTON_RIGHT && buttonHeld(BUTTON_RIGHT, SETUP_HOLD_MS))) runSetup();
 
-  if (button == BUTTON_LEFT || button == BUTTON_RIGHT) {
-    if (turnPage(button == BUTTON_RIGHT ? 1 : -1, batteryV)) sleepUntilScheduled();
+  if (button == BUTTON_LEFT || button == BUTTON_MIDDLE) {
+    if (turnPage(button == BUTTON_MIDDLE ? 1 : -1, batteryV)) sleepUntilScheduled();
     // no usable saved forecast: fall through and fetch a fresh one
   }
   if (button < 0) page = 0;  // scheduled refresh or power-on: back to the overview
@@ -162,7 +163,7 @@ void setup() {
   if (!online) {
     wifiFails++;
     if (wifiFails >= WIFI_FAILS_FOR_SETUP) {
-      renderMessage("Can't reach Wi-Fi", "Hold the middle button for 3 seconds to change networks.");
+      renderMessage("Can't reach Wi-Fi", "Hold the green button for 3 seconds to change networks.");
       wifiFails = 0;
     }
   } else {
