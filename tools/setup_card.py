@@ -15,7 +15,8 @@ import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
 SITE = "duckdive.andromedaarchive.net"
-QR_URL = f"https://{SITE}/#setup"  # site/app.js opens the Wi-Fi step for this link
+QR_URL = f"https://{SITE}/#setup"
+HOLD_LEFT = "Hold the left button to jump back to the overview."  # site/app.js opens the Wi-Fi step for this link
 
 DPI = 300
 W, H = 6 * DPI, 4 * DPI
@@ -153,10 +154,11 @@ def back():
     y = top + 50
     d.text((80, y), "The buttons on top", font=F_H, fill=BLUE)
     y = button_diagram(d, 160, y + 70, W - 320)
-    d.text((W // 2, y + 40), "Hold the right button for 3 seconds to set up Wi-Fi again.",
+    d.text((W // 2, y + 30), HOLD_LEFT, font=F_BODY, fill=INK, anchor="mm")
+    d.text((W // 2, y + 80), "Hold the right button for 3 seconds to set up Wi-Fi again.",
            font=F_BODY, fill=INK, anchor="mm")
 
-    y += 130
+    y += 150
     tips = [
         "It updates every 2 hours from 5am to 9pm, and once after sunset.",
         "The screen takes about 15 seconds to change, so give it a moment.",
