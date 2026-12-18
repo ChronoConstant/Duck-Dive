@@ -244,7 +244,7 @@ $("#save").addEventListener("click", async () => {
     msg.className = "msg ok";
     msg.textContent = state.demo
       ? "Saved (demo). With a real display, it would pick these spots up on its next refresh."
-      : "Saved! Your display picks this up on its next refresh. Press the middle button on top to update now.";
+      : "Saved! Your display picks this up on its next refresh. Press the green button on top to update now.";
   } catch (err) {
     msg.className = "msg err"; msg.textContent = err.message;
   }
@@ -252,5 +252,7 @@ $("#save").addEventListener("click", async () => {
 
 // Returning visitors who already paired go straight to their spots.
 // The printed setup card's QR code links to /#setup: the display came with the software
-// already installed, so start at the Wi-Fi step.
-show(state.device ? "step-spots" : location.hash === "#setup" ? "step-wifi" : "step-install");
+// already installed, so start at the Wi-Fi step. The display's own Wi-Fi page
+// links to /#pair once Wi-Fi is done.
+const startStep = { "#setup": "step-wifi", "#pair": "step-pair" }[location.hash];
+show(state.device ? "step-spots" : startStep || "step-install");

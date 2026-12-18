@@ -8,8 +8,8 @@
 #define EPD_RES_PIN   12
 #define EPD_BUSY_PIN  13
 // Buttons on top of the case, all active low with hardware pull-ups.
-#define BUTTON_RIGHT  3    // KEY0 (green): next page
-#define BUTTON_MIDDLE 4    // KEY1: refresh now; hold for Wi-Fi setup
+#define BUTTON_RIGHT  3    // KEY0 (green, labeled refresh): refresh now; hold for Wi-Fi setup
+#define BUTTON_MIDDLE 4    // KEY1: next page
 #define BUTTON_LEFT   5    // KEY2: previous page
 #define LED_PIN       6    // inverted logic
 #define BATTERY_ADC_PIN    1
@@ -31,7 +31,8 @@
 // ---- Setup hotspot ----
 #define AP_PREFIX          "Duck-Dive-"   // + last 4 hex digits of the MAC
 #define PORTAL_TIMEOUT_MS  (10UL * 60 * 1000)  // give up and sleep after 10 minutes
-#define SETUP_HOLD_MS      3000           // hold the middle button this long to re-run setup
+#define HOME_HOLD_MS       1000           // hold left this long to jump to the overview
+#define SETUP_HOLD_MS      3000           // hold the green (right) button this long to re-run setup
 #define WIFI_FAILS_FOR_SETUP 3            // consecutive failed connects before showing setup
 
 // ---- Companion website / backend ----
@@ -41,3 +42,8 @@
 
 // ---- Spots ----
 #define MAX_SPOTS 3
+
+// Set by tools/build_web_firmware.sh; shown small next to the data credits.
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif

@@ -1,6 +1,6 @@
 {
   "name": "Duck-Dive (color)",
-  "version": "0.3.2",
+  "version": "0.3.7",
   "new_install_prompt_erase": true,
-  "builds": [{ "chipFamily": "ESP32-S3", "parts": [{ "path": "duck-dive-e1002.bin", "offset": 0 }] }]
+  "builds": [{ "chipFamily": "ESP32-S3", "parts": [{ "path": "duck-dive-e1002.bin?v=0.3.7", "offset": 0 }] }]
 }

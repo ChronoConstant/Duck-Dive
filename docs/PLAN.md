@@ -7,11 +7,11 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
 - **Layout (v5, from Eamonn's sister's design):** overview page with a card per
   spot (rating icon + tag, today's surf, 7a/12p/4p wind, 5 days, best day outlined
   red) and a tide card; one detail page per spot (beach map, 5-day trend, 8 cards).
-  Screens in `screens/`. Pages turn with the left/right buttons.
+  Screens in `screens/`. Pages turn with the left/middle buttons.
 - **Data:** OpenSwells surf heights per spot; Open-Meteo for swell shape, wind,
   water temp, sunset; NOAA tides. See README for the table.
-- **Firmware v0.3.2:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
-  settings pulled from the backend, battery warnings, forecast saved to flash so
+- **Firmware v0.3.7:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
+  settings pulled from the backend, battery level always shown, forecast saved to flash so
   page turns need no Wi-Fi, ratings and weather codes. Compiles for both models;
   installer images in `site/firmware/`. Screens are checked with `tools/host_render`.
 - **Backend:** Cloudflare Worker live at `duckdive.andromedaarchive.net/api/*`.
@@ -39,5 +39,5 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
 - Beach facing is worked out automatically from the OSM coastline (`/api/facing`,
   cached 90 days per location); the site only shows a slider behind "Adjust", or
   when no coastline is found.
-- Buttons: left = back, middle = refresh (hold 3 s = Wi-Fi setup), right = next.
+- Buttons (match the case labels): left = back (hold 1 s = overview), middle = next, right/green = refresh (hold 3 s = Wi-Fi setup).
 - Best day gets a red border (no dithered fill).

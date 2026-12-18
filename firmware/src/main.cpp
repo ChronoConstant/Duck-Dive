@@ -2,8 +2,9 @@
 // draw a page, deep sleep.
 //
 // Pages: 0 = overview, 1..N = one detail page per spot.
-// Buttons: left = previous page, right = next page (no Wi-Fi, reuses the saved
-// forecast), middle = refresh now, hold middle 3 s = Wi-Fi setup.
+// Buttons: left = previous page (hold 1 s = overview), middle = next page (no Wi-Fi, reuses the saved
+// forecast), right (green) = refresh now, hold right 3 s = Wi-Fi setup.
+// (BUTTON_REFRESH / BUTTON_NEXT in config.h follow the case labels.)
 // A scheduled refresh always returns to the overview.
 #include <Arduino.h>
 #include <WiFi.h>
@@ -108,18 +109,20 @@ static void runSetup() {
     renderMessage("All set!", "Fetching your surf forecast...");
     ESP.restart();
   }
-  renderMessage("Setup paused", "Hold the middle button for 3 seconds to try again.");
+  renderMessage("Setup paused", "Hold the green button for 3 seconds to try again.");
   sleepFor(0);
 }
 
 static int numPages() { return 1 + max(1, bundle.numSpots); }
 
 // Page turn: redraw from the saved forecast without touching Wi-Fi.
+// step = +1 / -1 to page through, or 0 to jump to the overview.
 static bool turnPage(int step, float batteryV) {
   struct tm now = {};
+  if (step == 0 && page == 0) return true;  // already home: skip a 15 s redraw
   if (!getLocalTime(&now, 100) || !loadBundle(bundle)) return false;
   if (time(nullptr) - bundle.fetched > CACHE_MAX_HOURS * 3600L) return false;
-  page = (page + step + numPages()) % numPages();
+  page = step == 0 ? 0 : (page + step + numPages()) % numPages();
   renderPage(bundle, page, now, batteryV, String(pairCodeRtc));
   return true;
 }
@@ -149,10 +152,11 @@ void setup() {
   emptyScreenShown = false;
 
   int button = wakeButton();
-  if (settings.ssid[0] == 0 || (button == BUTTON_MIDDLE && buttonHeld(BUTTON_MIDDLE, SETUP_HOLD_MS))) runSetup();
+  if (settings.ssid[0] == 0 || (button == BUTTON_RIGHT && buttonHeld(BUTTON_RIGHT, SETUP_HOLD_MS))) runSetup();
 
-  if (button == BUTTON_LEFT || button == BUTTON_RIGHT) {
-    if (turnPage(button == BUTTON_RIGHT ? 1 : -1, batteryV)) sleepUntilScheduled();
+  if (button == BUTTON_LEFT || button == BUTTON_MIDDLE) {
+    int step = button == BUTTON_MIDDLE ? 1 : buttonHeld(BUTTON_LEFT, HOME_HOLD_MS) ? 0 : -1;
+    if (turnPage(step, batteryV)) sleepUntilScheduled();
     // no usable saved forecast: fall through and fetch a fresh one
   }
   if (button < 0) page = 0;  // scheduled refresh or power-on: back to the overview
@@ -162,7 +166,7 @@ void setup() {
   if (!online) {
     wifiFails++;
     if (wifiFails >= WIFI_FAILS_FOR_SETUP) {
-      renderMessage("Can't reach Wi-Fi", "Hold the middle button for 3 seconds to change networks.");
+      renderMessage("Can't reach Wi-Fi", "Hold the green button for 3 seconds to change networks.");
       wifiFails = 0;
     }
   } else {
