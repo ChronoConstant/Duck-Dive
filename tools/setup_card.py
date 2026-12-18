@@ -16,7 +16,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 SITE = "duckdive.andromedaarchive.net"
 QR_URL = f"https://{SITE}/#setup"
-HOLD_LEFT = "Hold the left button to jump back to the overview."  # site/app.js opens the Wi-Fi step for this link
+HOLD_LEFT = "Hold the left button for 1 second to jump back to the overview."  # site/app.js opens the Wi-Fi step for this link
 
 DPI = 300
 W, H = 6 * DPI, 4 * DPI
