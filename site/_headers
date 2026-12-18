@@ -1,0 +1,4 @@
+# Installer images keep the same file names between versions, so never let a
+# browser or Cloudflare serve an old copy.
+/firmware/*
+  Cache-Control: no-cache

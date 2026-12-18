@@ -42,3 +42,8 @@
 
 // ---- Spots ----
 #define MAX_SPOTS 3
+
+// Set by tools/build_web_firmware.sh; shown small next to the data credits.
+#ifndef FW_VERSION
+#define FW_VERSION "dev"
+#endif

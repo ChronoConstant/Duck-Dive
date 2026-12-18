@@ -4,6 +4,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 VERSION="${1:-0.1.0}"
 cd "$ROOT/firmware"
+# Stamp the version into the firmware so the screen shows which build is running.
+export PLATFORMIO_BUILD_FLAGS="-DFW_VERSION=\\\"$VERSION\\\""
 BOOT_APP0="$(find ~/.platformio/packages -path '*tools/partitions/boot_app0.bin' | head -1)"
 for env in e1002 e1001; do
   pio run -e "$env"
@@ -17,7 +19,7 @@ for env in e1002 e1001; do
   "name": "Duck-Dive ($label)",
   "version": "$VERSION",
   "new_install_prompt_erase": true,
-  "builds": [{ "chipFamily": "ESP32-S3", "parts": [{ "path": "duck-dive-$env.bin", "offset": 0 }] }]
+  "builds": [{ "chipFamily": "ESP32-S3", "parts": [{ "path": "duck-dive-$env.bin?v=$VERSION", "offset": 0 }] }]
 }
 JSON
 done

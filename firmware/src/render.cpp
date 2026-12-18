@@ -655,7 +655,7 @@ static void drawOverview(const Bundle& b, const struct tm& now, float batteryV, 
     }
   }
   // Data credits (OpenSwells asks for a link back; Open-Meteo data is CC-BY 4.0)
-  text(786, 478, "openswells.com - Open-Meteo - NOAA", F_B9, INK, R, BASE);
+  text(786, 478, "v" FW_VERSION "  -  openswells.com - Open-Meteo - NOAA", F_B9, INK, R, BASE);
 }
 
 // ---------- detail page ----------
