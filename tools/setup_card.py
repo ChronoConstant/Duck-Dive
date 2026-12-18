@@ -15,7 +15,7 @@ import qrcode
 from PIL import Image, ImageDraw, ImageFont
 
 SITE = "duckdive.andromedaarchive.net"
-QR_URL = f"https://{SITE}/#setup"
+QR_URL = f"https://{SITE}/#pair"  # site/app.js opens the code step for this link
 HOLD_LEFT = "Hold the left button for 1 second to jump back to the overview."  # site/app.js opens the Wi-Fi step for this link
 
 DPI = 300
