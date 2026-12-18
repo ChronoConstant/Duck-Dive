@@ -57,8 +57,12 @@ static void handleSave() {
     strlcpy(settings.pass, pass.c_str(), sizeof(settings.pass));
     saveSettings();
     saved = true;
-    html += F("<h2>Connected!</h2><p>Your Duck-Dive will show the surf forecast in about a minute. "
-              "You can close this page.</p></main></body></html>");
+    html += F("<h2>Connected!</h2><p>Your Duck-Dive will show the surf forecast in about a minute.</p>"
+              "<h2>Next: pick your spots</h2>"
+              "<p>1. Close this page. Your phone goes back to your home Wi-Fi.</p>"
+              "<p>2. Find the code like <b>SURF-1234</b> in the top-right corner of the display.</p>"
+              "<p>3. Open <b>" SITE_URL "</b> on your phone or computer, enter the code and pick up to 3 spots.</p>"
+              "<p><a href='https://" SITE_URL "/#pair'>" SITE_URL "</a></p></main></body></html>");
   } else {
     WiFi.disconnect();
     html += F("<h2>That didn't work</h2><p>Check the password and try again.</p>"
