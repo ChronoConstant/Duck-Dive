@@ -10,7 +10,7 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
   Screens in `screens/`. Pages turn with the left/middle buttons.
 - **Data:** OpenSwells surf heights per spot; Open-Meteo for swell shape, wind,
   water temp, sunset; NOAA tides. See README for the table.
-- **Firmware v0.3.4:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
+- **Firmware v0.3.5:** fetch/draw/deep sleep, QR hotspot Wi-Fi setup, pairing code,
   settings pulled from the backend, battery level always shown, forecast saved to flash so
   page turns need no Wi-Fi, ratings and weather codes. Compiles for both models;
   installer images in `site/firmware/`. Screens are checked with `tools/host_render`.
@@ -39,5 +39,5 @@ Goal: a finished, gift-wrapped display by Christmas 2026, set up entirely from t
 - Beach facing is worked out automatically from the OSM coastline (`/api/facing`,
   cached 90 days per location); the site only shows a slider behind "Adjust", or
   when no coastline is found.
-- Buttons (match the case labels): left = back, middle = next, right/green = refresh (hold 3 s = Wi-Fi setup).
+- Buttons (match the case labels): left = back (hold 1 s = overview), middle = next, right/green = refresh (hold 3 s = Wi-Fi setup).
 - Best day gets a red border (no dithered fill).

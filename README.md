@@ -61,7 +61,7 @@ Open-Meteo's free tier is for non-commercial use.
 
 ## Display behaviour
 - Refreshes every 2 hours from 5am to 9pm, plus once just after sunset.
-- Buttons on top: left = previous page, middle = next page (instant, from the saved
+- Buttons on top: left = previous page (hold 1 s = back to the overview), middle = next page (instant, from the saved
   forecast, no Wi-Fi), right (green) = refresh now, hold green 3 s = redo Wi-Fi setup.
 - A scheduled refresh goes back to the overview page.
 - The last forecast is saved on the device, so pages still work offline.

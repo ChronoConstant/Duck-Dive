@@ -31,6 +31,7 @@
 // ---- Setup hotspot ----
 #define AP_PREFIX          "Duck-Dive-"   // + last 4 hex digits of the MAC
 #define PORTAL_TIMEOUT_MS  (10UL * 60 * 1000)  // give up and sleep after 10 minutes
+#define HOME_HOLD_MS       1000           // hold left this long to jump to the overview
 #define SETUP_HOLD_MS      3000           // hold the green (right) button this long to re-run setup
 #define WIFI_FAILS_FOR_SETUP 3            // consecutive failed connects before showing setup
 
