@@ -251,8 +251,8 @@ $("#save").addEventListener("click", async () => {
 });
 
 // Returning visitors who already paired go straight to their spots.
-// The printed setup card's QR code links to /#setup: the display came with the software
-// already installed, so start at the Wi-Fi step. The display's own Wi-Fi page
-// links to /#pair once Wi-Fi is done.
+// /#setup starts at the Wi-Fi step (the display came with the software already installed).
+// /#pair starts at the code step: the printed setup card's QR code (scanned once the display
+// shows its SURF code) and the display's own Wi-Fi page link there.
 const startStep = { "#setup": "step-wifi", "#pair": "step-pair" }[location.hash];
 show(state.device ? "step-spots" : startStep || "step-install");
